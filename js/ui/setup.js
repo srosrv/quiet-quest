@@ -44,6 +44,31 @@
   // Full setup. Resolves when the teacher presses Launch (or Cancel).
   // opts.note: a line shown on the silence check (e.g. why it's needed).
   // opts.cancelable: offer Cancel, which leaves the microphone and settings as they were.
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function worldOf(app) { return app.world || QQ.worlds.get(app.data.world); }
+
+  // The choice of world (first-run setup and teacher settings). Picking the other world saves
+  // and switches the app over (main.js reloads into it); both worlds keep their progress.
+  // confirmFirst: ask before switching (teacher settings, where a class may be mid-journey).
+  ui.worldChoice = function (app, confirmFirst) {
+    var current = worldOf(app).id;
+    var box = el('div', { class: 'options two' });
+    QQ.worlds.ids().forEach(function (id) {
+      var wd = QQ.worlds.get(id);
+      box.appendChild(el('button', { class: 'option' + (id === current ? ' on' : ''), onclick: function () {
+        if (id === current) return;
+        function go() {
+          app.data.world = id;
+          app.save(true);
+          if (app.switchWorld) app.switchWorld(id);
+        }
+        if (confirmFirst) ui.confirm('Switch to ' + wd.title + '? Both worlds keep their progress: you can switch back any time.', 'Switch ' + wd.icon).then(function (yes) { if (yes) go(); });
+        else go();
+      } }, el('span', { class: 'ic', text: wd.icon }), el('b', { text: wd.title }), el('small', { text: wd.blurb })));
+    });
+    return box;
+  };
+
   function run(app, startAt, opts) {
     opts = opts || {};
     return new Promise(function (resolve) {
@@ -52,6 +77,7 @@
       var mic = app.mic && app.mic.isLive() ? app.mic : null;  // a dead mic is reopened
       var meter = null;
       var settings = app.data.settings;
+      var w = worldOf(app).words, listener = w.listener;
       var STEPS = 5;
       var finished = false;
       var before = { simulate: app.simulate.on, settings: {} };
@@ -85,8 +111,10 @@
         micStep.token = null;
         show([
           el('h1', { class: 'title-glow', text: 'Quiet Quest' }),
-          el('h2', { text: 'Voyage to Lumora 🪐' }),
-          el('p', { text: 'Our spaceship runs on quiet! While the class works quietly, the ship flies on toward amazing planets full of alien life. If it gets too noisy, the ship drifts back.' }),
+          el('h2', { text: w.setupTitle }),
+          el('p', { text: w.setupIntro }),
+          el('p', { class: 'fine', text: 'Choose your adventure (you can switch later in the teacher settings):' }),
+          ui.worldChoice(app, false),
           el('p', { class: 'fine', text: '🔒 Everything stays on this computer. The microphone only measures how loud the room is. Nothing is recorded or sent anywhere.' }),
           el('div', { class: 'row' },
             el('button', { class: 'btn big go', text: 'Set up the microphone 🎤', onclick: micStep }),
@@ -130,7 +158,7 @@
           devices.forEach(function (d) { select.appendChild(el('option', { value: d.deviceId, text: d.label, selected: d.deviceId === mic.deviceId })); });
           var bar = liveMeter(function () { return mic; });
           show([dots(STEPS, 1), el('h2', { text: 'Microphone' }),
-            el('label', { class: 'field', text: 'Which microphone should the ship listen to?' }), select,
+            el('label', { class: 'field', text: 'Which microphone should ' + listener + ' listen to?' }), select,
             el('p', { class: 'fine', text: 'Say something: the bar should move.' }), bar.node,
             el('div', { class: 'row end' }, el('button', { class: 'btn go', text: 'Next →', onclick: silenceStep }))], bar);
         }).catch(function (e) {
@@ -147,7 +175,7 @@
         var startBtn = el('button', { class: 'btn big go', text: 'Start the silence check', onclick: go });
         show([dots(STEPS, 2), el('h2', { text: 'Silence check' }),
           opts.note ? el('p', { class: 'note', text: opts.note }) : null,
-          el('p', { text: 'Ask everyone to be completely silent for 10 seconds. This teaches the ship what “quiet” sounds like in your room (fans and projectors included).' }),
+          el('p', { text: 'Ask everyone to be completely silent for 10 seconds. This teaches ' + listener + ' what “quiet” sounds like in your room (fans and projectors included).' }),
           el('div', { class: 'row' }, startBtn)]);
         function go() {
           var count = el('div', { class: 'countdown', text: '10' });
@@ -168,7 +196,7 @@
             settings.baselineDb = base;
             settings.baselineMic = mic.label;
             show([dots(STEPS, 2), el('h2', { text: 'Got it! ✓' }),
-              el('p', { text: 'The ship now knows what quiet sounds like in this room.' }),
+              el('p', { text: cap(listener) + ' now knows what quiet sounds like in this room.' }),
               el('div', { class: 'row end' },
                 el('button', { class: 'btn ghost', text: 'Do it again', onclick: silenceStep }),
                 el('button', { class: 'btn go', text: 'Next →', onclick: levelStep }))]);
@@ -200,10 +228,10 @@
             this.classList.add('on');
           } }));
         });
-        show([dots(STEPS, 4), el('h2', { text: 'How long to each planet?' }),
-          el('p', { text: 'Minutes of quiet time the ship needs to fly from one planet to the next:' }), chips,
-          el('p', { class: 'fine', text: 'There are 8 planets on the way to Lumora.' }),
-          el('div', { class: 'row end' }, el('button', { class: 'btn big go', text: 'Launch! 🚀', onclick: launch }))]);
+        show([dots(STEPS, 4), el('h2', { text: w.howLong }),
+          el('p', { text: w.howLongSub }), chips,
+          el('p', { class: 'fine', text: w.stopsNote }),
+          el('div', { class: 'row end' }, el('button', { class: 'btn big go', text: w.launch, onclick: launch }))]);
       }
 
       function launch() {
@@ -228,10 +256,10 @@
   function resume(app) {
     return new Promise(function (resolve) {
       var m = ui.modal({});
-      var v = app.data.voyage, stops = QQ.space.STOPS;
-      var where = v.complete ? 'Your class reached Lumora! 🎉'
-        : v.arrived ? 'You’re exploring ' + stops[v.leg].name + '.'
-          : 'Next stop: ' + stops[v.leg].name + ' (' + Math.floor(v.progress * 100) + '% of the way)';
+      var W = worldOf(app), w = W.words, stops = W.STOPS, v = QQ.worlds.journey(app.data);
+      var where = v.complete ? w.done
+        : v.arrived ? w.exploring(stops[v.leg].name)
+          : w.nextStop + ': ' + stops[v.leg].name + ' (' + Math.floor(v.progress * 100) + '% of the way)';
       var msg = el('p', { class: 'fine' });
       var simBtn = el('button', { class: 'btn ghost small', text: 'Use the noise simulator instead', onclick: function () {
         app.useSimulator(true); m.close(); resolve();
@@ -247,8 +275,8 @@
           if (cal === 'ok') { resolve(); return; }
           // A different (or never-checked) microphone needs its own silence check to judge fairly.
           var note = cal === 'otherMic'
-            ? 'The ship is listening with “' + mic.label + '”, but it was tuned with “' + s.baselineMic + '”. A 10-second silence check keeps it fair.'
-            : 'The ship hasn’t heard this room through a microphone yet. A 10-second silence check keeps it fair.';
+            ? cap(w.listener) + ' is listening with “' + mic.label + '”, but it was tuned with “' + s.baselineMic + '”. A 10-second silence check keeps it fair.'
+            : cap(w.listener) + ' hasn’t heard this room through a microphone yet. A 10-second silence check keeps it fair.';
           run(app, 'silence', { note: note }).then(resolve);
         }, function (e) {
           msg.textContent = micErrorText(e);
@@ -256,10 +284,10 @@
         });
       }
 
-      m.card.appendChild(el('h1', { class: 'title-glow', text: 'Welcome back, crew!' }));
+      m.card.appendChild(el('h1', { class: 'title-glow', text: w.welcome }));
       m.card.appendChild(el('p', { text: where, style: { fontSize: '1.25em' } }));
       m.card.appendChild(el('div', { class: 'row' },
-        el('button', { class: 'btn big go', text: app.simulate.on ? 'Continue (simulator) 🚀' : 'Start listening 🚀', onclick: start })));
+        el('button', { class: 'btn big go', text: app.simulate.on ? 'Continue (simulator) ' + w.goIcon : w.startListening, onclick: start })));
       m.card.appendChild(msg);
       m.card.appendChild(el('div', { class: 'row' },
         el('button', { class: 'link', text: 'Run the silence check again', onclick: function () { m.close(); run(app, 'mic').then(resolve); } }),

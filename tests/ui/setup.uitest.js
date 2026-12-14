@@ -208,3 +208,16 @@ uitest('cancel_during_silence_check_ignores_the_late_result', function () {
     eq(uiRoot.children.length, 0, 'no screen comes back');
   });
 });
+
+uitest('setup_offers_both_worlds', function () {
+  QQ.mic = fakeMicApi(fakeMic('USB mic'));
+  var switched = null;
+  var app = fakeApp({ switchWorld: function (id) { switched = id; } });
+  QQ.ui.setup.run(app, 'welcome');
+  ok(button('Space voyage'), 'offers the space voyage');
+  ok(button('Knight’s Quest'), 'offers the knight’s quest');
+  button('Knight’s Quest').click();
+  eq(app.data.world, 'knight', 'picking the knight saves the choice');
+  eq(switched, 'knight', 'and switches the app over');
+  ok(app.saved > 0, 'saved before switching');
+});

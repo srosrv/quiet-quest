@@ -27,6 +27,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050816; col
   --tint: #cfe3ff; --zoom: 1;
   background-color: var(--tint);
   background-image: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.55), rgba(255,255,255,0) 70%); }
+/* A dark gateway instead of clouds (riding into a castle): no puffs, just shadow. */
+#clouds.dark { background: radial-gradient(ellipse at center, #3a332c 0%, #15110e 70%, #0b0907 100%); }
+#clouds.dark .puffs { display: none; }
 #clouds .puffs { position: absolute; inset: -25%; transform: scale(var(--zoom)); will-change: transform; }
 #clouds .puffs::before { content: ''; position: absolute; inset: 0; animation: cloud-drift 9s ease-in-out infinite alternate;
   background:
@@ -109,6 +112,7 @@ label.field { display: block; margin: 0.8em 0 0.3em; font-weight: 700; }
 
 /* Option cards (quiet levels) and chips (minutes) */
 .options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8em; }
+.options.two { grid-template-columns: repeat(2, 1fr); margin: 0.6em 0 1em; }
 .option {
   background: rgba(255,255,255,0.06); border-radius: 18px; padding: 1em 0.8em; text-align: center;
   box-shadow: inset 0 0 0 2px var(--edge);
@@ -146,6 +150,7 @@ label.field { display: block; margin: 0.8em 0 0.3em; font-weight: 700; }
 .route .stop.next .nm { color: var(--yellow); font-weight: 800; }
 .route .stop.home .dot { background: radial-gradient(circle at 35% 35%, #7fd3ff, #2a6fdb); filter: none; }
 .route .ship { position: absolute; top: 0.1em; transform: translateX(-50%) rotate(45deg); font-size: 1.6em; transition: left 0.5s linear; filter: drop-shadow(0 0 6px rgba(255,255,255,0.7)); }
+.route .ship.flip { transform: translateX(-50%) scaleX(-1); }   /* the horse: upright, facing along the route */
 
 .engine {
   position: absolute; left: 1.6vw; bottom: 2.2vh; width: min(30em, 40vw); padding: 0.9em 1.2em;
@@ -179,6 +184,27 @@ label.field { display: block; margin: 0.8em 0 0.3em; font-weight: 700; }
 .nextstop .k { color: var(--muted); font-size: 0.9em; }
 .nextstop .v { font-size: 1.8em; font-weight: 900; }
 .nextstop .pct { font-size: 2.4em; font-weight: 900; color: var(--yellow); line-height: 1; }
+
+/* An enemy on the road (Knight's Quest): stacked just above the next-stop panel (whose height
+   is fixed in em), so it never covers the noise gauge at any window width. */
+.foe {
+  position: absolute; right: 1.6vw; bottom: calc(2.2vh + 8.4em); width: min(25em, max(27vw, 19em)); padding: 0.8em 1.1em;
+  background: var(--panel); border-radius: var(--radius); border: 2px solid rgba(255, 154, 213, 0.75); pointer-events: none;
+  animation: fadein 0.4s ease;
+}
+.foe .head { display: flex; align-items: center; gap: 0.5em; }
+.foe .ic { font-size: 2em; line-height: 1; }
+.foe .nm { font-weight: 900; font-size: 1.15em; line-height: 1.1; }
+.foe .what { color: var(--muted); font-size: 0.85em; }
+.foe .meter { display: flex; align-items: center; gap: 0.6em; margin-top: 0.6em; font-size: 0.8em; font-weight: 800; color: #ffb3dc; }
+.foe .bar { flex: 1; height: 0.9em; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.foe .bar i { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff9ad5, #b197fc); transition: width 0.3s linear; }
+.foe .hint { margin-top: 0.4em; font-size: 0.78em; color: var(--green); font-weight: 800; }
+.engine.charm { border-color: rgba(94, 230, 154, 0.7); }
+.engine.charm .label { color: var(--green); }
+.engine.mischief { border-color: var(--red); }
+.engine.mischief .label { color: var(--red); }
+.engine.mischief .bar i { background: var(--red); }
 
 .toolbar { position: absolute; top: 1.4vh; right: 1vw; display: flex; flex-direction: column; gap: 0.5em; opacity: 0.55; transition: opacity 0.2s; }
 .toolbar:hover { opacity: 1; }

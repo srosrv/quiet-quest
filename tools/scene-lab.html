@@ -6,6 +6,8 @@
 <script src="../vendor/three.js"></script>
 <script src="../js/core/ns.js"></script>
 <script src="../js/core/rng.js"></script>
+<script src="../js/core/worlds.js"></script>
+<script src="../js/core/timeline.js"></script>
 <script src="../js/scenarios/space/planets.js"></script>
 <script src="../js/scenarios/space/creatures.js"></script>
 <script src="../js/scenarios/space/journey.js"></script>
@@ -17,19 +19,61 @@
 <script src="../js/scenarios/space/fx.js"></script>
 <script src="../js/scenarios/space/critters.js"></script>
 <script src="../js/scenarios/space/surface.js"></script>
+<script src="../js/scenarios/knight/castles.js"></script>
+<script src="../js/scenarios/knight/road.js"></script>
+<script src="../js/scenarios/knight/world.js"></script>
+<script src="../js/scenarios/knight/kit.js"></script>
+<script src="../js/scenarios/knight/rider.js"></script>
+<script src="../js/scenarios/knight/castle3d.js"></script>
+<script src="../js/scenarios/knight/country.js"></script>
+<script src="../js/scenarios/knight/foes3d.js"></script>
+<script src="../js/scenarios/knight/portraits.js"></script>
+<script src="../js/scenarios/knight/ride.js"></script>
+<script src="../js/scenarios/knight/folk.js"></script>
+<script src="../js/scenarios/knight/clues3d.js"></script>
+<script src="../js/scenarios/knight/courtyard.js"></script>
 <script>
 // Dev-only: ?scene=travel&stop=0&status=quiet&fraction=0.5&approach=0  or  ?scene=surface&stop=0
+// Knight's Quest: add &world=knight (travel = the ride; surface = the courtyard;
+// foes = all eight enemies in a row, &mode=mischief|cheeky|charmed|react, &meter=0..1).
 var q = new URLSearchParams(location.search);
 var renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 document.body.appendChild(renderer.domElement);
 var stop = +(q.get('stop') || 0), sceneName = q.get('scene') || 'travel';
-var view;
-if (sceneName === 'travel') { view = QQ.space.createTravel(renderer); view.setStop(stop); if (q.get('sight')) view.startSight(q.get('sight')); }
+var view, knight = q.get('world') === 'knight', K = QQ.knight;
+window.events = [];
+if (knight && sceneName === 'travel') { view = K.createRide(renderer); view.setStop(stop); }
+else if (knight && sceneName === 'foes') {
+  view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 200), foes: [], t0: performance.now() };
+  view.scene.background = new THREE.Color(0xbfe3f5);
+  view.scene.add(new THREE.HemisphereLight(0xdff1ff, 0x6a7a4a, 1.3));
+  var labSun = new THREE.DirectionalLight(0xfff2dd, 2); labSun.position.set(-20, 30, 20); view.scene.add(labSun);
+  var labGround = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x8ccf6a }));
+  labGround.rotation.x = -Math.PI / 2; view.scene.add(labGround);
+  K.FOE_KINDS.forEach(function (k, i) {
+    var f = K.buildFoe({ seed: (1000 << 3) | k.index });
+    f.group.position.set((i % 4) * 5.5 - 8.25, 0, i < 4 ? -9 : 0);
+    view.scene.add(f.group); view.foes.push(f);
+  });
+  view.camera.position.set(0, 9, 17); view.camera.lookAt(0, 1.5, -4.5);
+  view.resize = function (w, h) { view.camera.aspect = w / h; view.camera.updateProjectionMatrix(); };
+  view.update = function (dt, t) {
+    var mode = q.get('mode') || 'mischief', rt = ((performance.now() - view.t0) / 1000) % 7;
+    view.foes.forEach(function (f, i) { f.update(dt, t, { mode: mode, meter: +(q.get('meter') || 0.6), reactT: rt, side: i % 2 ? 1 : -1 }); });
+  };
+}
+else if (knight) {
+  var labQuest = { number: 1, seed: +(q.get('seed') || 99), leg: stop, progress: 1, arrived: true, complete: false };
+  var foes = [0, 1].map(function (slot) { var f = K.foe(labQuest.seed, stop, slot); return { id: 'q1-c' + stop + '-' + slot, voyage: 1, stop: stop, seed: f.seed, name: null, namedBy: null }; });
+  view = K.createCourtyard(renderer);
+  view.enter(stop, { foes: foes, clue: q.get('clue') || (stop < 7 ? K.clues(labQuest.seed)[stop] : null), final: stop === 7 },
+    q.get('landing') ? { landing: true, reduced: q.get('reduced') === '1', on: function (e) { events.push(e + '@' + performance.now().toFixed(0)); } } : null);
+}
+else if (sceneName === 'travel') { view = QQ.space.createTravel(renderer); view.setStop(stop); if (q.get('sight')) view.startSight(q.get('sight')); }
 else {
   view = QQ.space.createSurface(renderer);
   var seeds = []; for (var i = 0; i < QQ.space.speciesCount(stop); i++) seeds.push(QQ.rng.hash('lab:' + stop + ':' + i));
-  window.events = [];
   view.enter(stop, seeds, q.get('landing') ? { landing: true, reduced: q.get('reduced') === '1', on: function (e) { events.push(e + '@' + performance.now().toFixed(0)); } } : null);
 }
 function size() { renderer.setSize(innerWidth, innerHeight); view.resize(innerWidth, innerHeight); }
@@ -39,6 +83,10 @@ window.lab = { status: q.get('status') || 'quiet', fraction: +(q.get('fraction')
 function loop(now) {
   var dt = Math.min(0.25, (now - last) / 1000); last = now;
   var t = now / 1000;
+  if (knight && sceneName === 'travel') {
+    lab.encounter = lab.approach || lab.depart !== null ? null : QQ.worlds.get('knight').encounter({ number: 1, seed: +(q.get('seed') || 99), leg: stop, progress: lab.fraction, arrived: false, complete: false });
+    lab.gentle = q.get('reduced') === '1';
+  }
   if (sceneName === 'travel') view.update(dt, t, lab); else view.update(dt, t);
   renderer.render(view.scene, view.camera);
   frames++; fpsT += dt; if (fpsT > 1) { document.getElementById('info').textContent = sceneName + ' fps ' + frames + ' calls ' + renderer.info.render.calls; frames = 0; fpsT = 0; }

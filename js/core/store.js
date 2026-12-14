@@ -11,8 +11,11 @@
       version: 1,
       settings: { micId: null, baselineDb: null, baselineMic: null, level: 'whisper', fineTune: 0, legMinutes: 10, muted: false },
       crew: [],
+      world: 'space',
       voyage: { number: 1, seed: QQ.rng.randomSeed(), leg: 0, progress: 0, arrived: false, complete: false },
       species: [],
+      quest: { number: 1, seed: QQ.rng.randomSeed(), leg: 0, progress: 0, arrived: false, complete: false },
+      foes: [],
       stats: { daily: {} }
     };
   }
@@ -68,16 +71,23 @@
     if (LEG_MINUTES.indexOf(s.legMinutes) >= 0) d.settings.legMinutes = s.legMinutes;
     d.settings.muted = s.muted === true;
 
-    var v = isObj(obj.voyage) ? obj.voyage : {};
-    if (isNum(v.number) && v.number >= 1) d.voyage.number = Math.floor(v.number);
-    if (isNum(v.seed)) d.voyage.seed = v.seed >>> 0;
-    if (isNum(v.leg)) d.voyage.leg = clamp(Math.floor(v.leg), 0, stops - 1);
-    if (isNum(v.progress)) d.voyage.progress = clamp(v.progress, 0, 1);
-    d.voyage.arrived = v.arrived === true;
-    d.voyage.complete = v.complete === true;
+    function normJourney(v, into) {
+      v = isObj(v) ? v : {};
+      if (isNum(v.number) && v.number >= 1) into.number = Math.floor(v.number);
+      if (isNum(v.seed)) into.seed = v.seed >>> 0;
+      if (isNum(v.leg)) into.leg = clamp(Math.floor(v.leg), 0, stops - 1);
+      if (isNum(v.progress)) into.progress = clamp(v.progress, 0, 1);
+      into.arrived = v.arrived === true;
+      into.complete = v.complete === true;
+    }
+    // Saves from before there were worlds have no `world`, `quest` or `foes`: they're the space voyage.
+    if (QQ.worlds.IDS.indexOf(obj.world) >= 0) d.world = obj.world;
+    normJourney(obj.voyage, d.voyage);
+    normJourney(obj.quest, d.quest);
 
     if (Array.isArray(obj.crew)) d.crew = normCrew(obj.crew);
     if (Array.isArray(obj.species)) d.species = obj.species.map(normSpecies).filter(Boolean);
+    if (Array.isArray(obj.foes)) d.foes = obj.foes.map(normSpecies).filter(Boolean);   // same shape as species
 
     if (isObj(obj.stats) && isObj(obj.stats.daily)) {
       Object.keys(obj.stats.daily).forEach(function (k) {
@@ -137,6 +147,7 @@
   // A backup brings the class's data, but this computer keeps its own microphone setup.
   function mergeBackup(current, incoming) {
     ['micId', 'baselineDb', 'baselineMic'].forEach(function (k) { incoming.settings[k] = current.settings[k]; });
+    incoming.world = current.world;     // both worlds' progress comes from the backup; the world in use stays
     return incoming;
   }
 

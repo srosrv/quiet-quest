@@ -21,7 +21,7 @@
         return;
       }
       crew.forEach(function (s) {
-        var rank = QQ.crew.rankFor(s.stars.length);
+        var rank = QQ.crew.rankFor(s.stars.length, app.rankNames());
         grid.appendChild(el('button', { class: 'crew-btn' + (selected === s.id ? ' on' : ''), onclick: function () {
           selected = s.id;
           awardBtn.disabled = false;

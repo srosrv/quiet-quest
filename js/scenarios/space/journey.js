@@ -68,24 +68,8 @@
     takeoff: [['liftoff', 2.4], ['climb', 1.4]],                                 // surface: ends fully in cloud
     departure: [['clearing', 1.2], ['away', 3.6]]                                // space: the planet sinks away
   };
-  S.timeline = function (name, reduced) {
-    var k = reduced ? 0.5 : 1, at = 0;
-    var phases = TIMELINES[name].map(function (p) {
-      var ph = { name: p[0], start: at, end: at + p[1] * k };
-      at = ph.end;
-      return ph;
-    });
-    return { name: name, phases: phases, total: at };
-  };
-  S.phaseAt = function (tl, t) {
-    var ps = tl.phases;
-    if (t >= tl.total) return { name: ps[ps.length - 1].name, p: 1, t: tl.total, done: true };
-    t = Math.max(0, t);
-    for (var i = 0; i < ps.length; i++) {
-      if (t < ps[i].end) return { name: ps[i].name, p: (t - ps[i].start) / (ps[i].end - ps[i].start), t: t, done: false };
-    }
-    return { name: ps[ps.length - 1].name, p: 1, t: t, done: true };
-  };
+  S.timeline = function (name, reduced) { return QQ.timeline.build(TIMELINES, name, reduced); };
+  S.phaseAt = function (tl, t) { return QQ.timeline.phaseAt(tl, t); };
 
   // ---------- keeping things out of the way ----------
   S.PAD = 13;   // the ship parks this far from the middle of a planet's meadow

@@ -16,6 +16,25 @@ continue, it blasts off back into space. Every species has one thing it's known 
 the Field Guide. Listening is off during landings and take-offs. If the computer is set
 to reduce motion, the landing is shorter and gentler.
 
+## Two adventures
+
+Pick one in the first-time setup, or switch any time in **Teacher settings → Voyage &
+backups** (or **Quest & backups**). Both keep their own progress; the crew, stars,
+settings and quiet-time chart are shared.
+
+- 🚀 **Space voyage**: the ship flies from planet to planet, as above.
+- 🏰 **Knight’s Quest**: a knight rides across the countryside from castle to castle in
+  search of the Crazy Princess. Quiet time keeps the horse galloping; too much noise
+  spooks it back. Twice on every road a naughty troublemaker blocks the way (a goblin
+  painting spots on the sheep, a troll who pinched the bridge planks, a hiccupping baby
+  dragon…). The knight plays a silent lute and the class wins them over by being quiet:
+  a mischief meter drains, then the troublemaker giggles and runs home, nods off, or
+  cheers up and becomes a friend. Nobody fights and nobody gets hurt. At each castle the
+  knight rides into the courtyard, meets the friends made on the way, and finds a clue
+  that the Princess was there; at the Topsy-Turvy Tower, the class finally finds her.
+  The **Rogues’ Gallery** (key **G**) keeps every troublemaker won over, and a student
+  can name one.
+
 ## Running it
 
 **Online:** open **https://srosrv.github.io/quiet-quest/**. It's still all on your
@@ -46,7 +65,7 @@ microphone, the app runs the silence check.
 | --- | --- |
 | **Space** | Pause / resume (“in orbit”: the ship holds still, e.g. while you’re talking) |
 | **C** | Award a star to a student |
-| **G** | Field Guide: every creature discovered; let a student name one |
+| **G** | Field Guide (space) or Rogues’ Gallery (knight); let a student name one |
 | **T** | Teacher settings: microphone, quiet level, crew names, backups |
 | **F** | Full screen |
 | **Esc** | Close a panel |
@@ -76,8 +95,10 @@ The same buttons are in the top-right corner of the screen.
   at once if you like).
 - Press **C**, tap a name, optionally pick a reason (Helping, Great focus, Kindness,
   Effort) and award a star: a celebration fills the screen.
-- Stars add up to ranks: Cadet → Navigator (5) → Pilot (12) → Commander (20) → Captain (30).
-- In the **Field Guide**, let a student name a creature; the guide credits them.
+- Stars add up to ranks: Cadet → Navigator (5) → Pilot (12) → Commander (20) → Captain (30)
+  in space, and Page → Squire → Knight → Champion → Legend on the Knight’s Quest.
+- In the **Field Guide** or **Rogues’ Gallery**, let a student name a creature or a
+  troublemaker; the name is credited to them.
 - “Undo last star” fixes mis-taps. The crew list is always alphabetical, never a leaderboard.
 
 ## Privacy
@@ -97,7 +118,10 @@ sharing one global `QQ` object, so the page works from `file://`.
 
 - `js/core/`: pure logic (storage, noise rules, voyage, crew, field guide). No DOM.
 - `js/audio/`: microphone metering and synthesized sound effects.
-- `js/scenarios/space/`: the space scenario (planets, creatures, ship, scenes).
+- `js/core/worlds.js`: the world registry; each world supplies its words, scenes and hooks.
+- `js/scenarios/space/`: the space voyage (planets, creatures, ship, scenes).
+- `js/scenarios/knight/`: the Knight’s Quest (castles, road and troublemakers, the ride,
+  courtyards, clues, low-poly model kit).
 - `js/ui/`: setup, HUD, panels, celebrations.
 - `vendor/three.js`: three.js r187 converted from ES modules to a classic script by
   `tools/vendor-three.py` (browsers won't load modules from `file://`).
@@ -114,4 +138,5 @@ Dev helpers: `python3 tools/serve.py` serves the folder without caching;
 preview scenes and creatures (add `&landing=1` to a surface scene to watch a landing,
 `&sight=whales` to a travel scene for a sight). Add `#demo` to the app URL to skip
 setup with the simulator, `#demo&fast` for 15-second legs, and `&reduced` to try the
-reduced-motion landing.
+reduced-motion landing. For the knight, add `world=knight` to the scene lab
+(`&scene=travel`, `&scene=surface&clue=kite`, or `&scene=foes` for the troublemaker line-up).

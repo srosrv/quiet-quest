@@ -49,12 +49,14 @@
     data.crew = data.crew.filter(function (s) { return s.id !== id; });
   }
 
-  function rankFor(count) {
+  // names (optional): the current world's five rank names, at the same star counts.
+  function rankFor(count, names) {
     var idx = 0;
     for (var i = 0; i < RANKS.length; i++) if (count >= RANKS[i].min) idx = i;
     var next = RANKS[idx + 1] || null;
-    return { index: idx, name: RANKS[idx].name, min: RANKS[idx].min,
-      next: next ? { name: next.name, min: next.min } : null };
+    function nm(j) { return (names && names[j]) || RANKS[j].name; }
+    return { index: idx, name: nm(idx), min: RANKS[idx].min,
+      next: next ? { name: nm(idx + 1), min: next.min } : null };
   }
 
   function award(data, id, reason, nowMs) {

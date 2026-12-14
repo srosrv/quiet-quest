@@ -1,17 +1,16 @@
 // Quiet Quest — wires the microphone, noise rules, voyage, 3D scenes and UI together.
 (function (QQ) {
-  var STOPS = QQ.space.STOPS;
+  var W = null, STOPS = null;   // the current world and its stops (set when the save is loaded)
   var ui = QQ.ui;
   var SAVE_EVERY = 5;          // seconds between progress saves
   var CHEER_PAUSE = 3;         // seconds of extra listening pause after a celebration
-  var RANK_ICONS = ['🧑‍🚀', '🧭', '🛩️', '🎖️', '👑'];
   var SIM_BASE = -60;           // the simulator's pretend room; never stored as a real calibration
 
   var flags = {};
   location.hash.slice(1).split('&').forEach(function (f) { if (f) flags[f] = true; });
 
   var app = QQ.app = {
-    data: null, mic: null,
+    data: null, mic: null, world: null,
     simulate: { on: false, relDb: 4 },
     // boot | travel | arriving (diving at the planet) | covered (inside the clouds) | surface
     // | leaving (taking off) | departing (climbing away into space). Only 'travel' listens.
@@ -35,7 +34,8 @@
   var meter = QQ.noise.createMeter(2), judge = QQ.noise.createJudge(4), deadMic = QQ.noise.createDeadDetector(3);
   var lastFrame = performance.now(), sinceSave = 0, dirty = false, quietAccum = 0, saveWarned = false;
   var erasing = false, celebrating = 0;
-  var sights = QQ.space.createSightTracker(), sightBanner = { text: '', until: 0 };
+  var sights = null, sightBanner = { text: '', until: 0 };   // sights along the way (worlds that have them)
+  var lastEnc = null, encBanner = { text: '', until: 0 };   // enemies on the road (worlds that have them)
   var approach = 0;
   var view = 'travel';         // which 3D scene is on screen: 'travel' or 'surface'
   var seq = null;              // the space side of a landing or take-off: { kind, tl, t }
@@ -76,6 +76,18 @@
     judge.reset();
   };
   app.currentRelDb = function () { return app.relDb; };
+  app.journey = function () { return QQ.worlds.journey(app.data, W.id); };
+  // Into the other world: save (both worlds keep their progress) and start afresh in it.
+  app.switchWorld = function (id) {
+    if (QQ.worlds.IDS.indexOf(id) < 0) return;
+    place++;                      // nothing from this world finishes after the switch
+    seq = null;
+    app.mode = 'covered';         // and nothing steps in the frames before the page unloads
+    app.data.world = id;
+    flush();
+    location.reload();
+  };
+  app.rankNames = function () { return W.ranks.map(function (r) { return r.name; }); };
   // What the ship can hear right now: 'ok', or why not ('none', 'lost', 'silent', 'uncalibrated').
   // Only 'ok' moves the ship; every other state holds it where it is.
   function listen(t) {
@@ -118,9 +130,9 @@
     celebrating++;
     app.suspendedUntil = Infinity;
     var s = result.student, n = result.stars;
-    var next = result.rank.next;
+    var rank = QQ.crew.rankFor(n, app.rankNames()), next = rank.next;
     var opts = result.rankedUp
-      ? { icon: RANK_ICONS[result.rank.index] || '🌟', title: s.name + ' is now a ' + result.rank.name + '!', subtitle: '⭐ ' + n + ' stars', big: true }
+      ? { icon: W.ranks[rank.index].icon || '🌟', title: s.name + ' is now a ' + rank.name + '!', subtitle: '⭐ ' + n + ' stars', big: true }
       : { icon: '⭐', title: s.name + ' earned a star!',
         subtitle: (result.student.stars[n - 1].reason ? result.student.stars[n - 1].reason + ' · ' : '') + n + (n === 1 ? ' star' : ' stars') +
           (next ? ' · ' + (next.min - n) + ' more to ' + next.name : '') };
@@ -148,8 +160,7 @@
     place++;
     seq = null;
     if (app.mode !== 'travel') app.mode = 'covered';   // any landing or take-off is off; hold still under the fade
-    var v = QQ.voyage.newVoyage(app.data.voyage.number + 1, QQ.rng.randomSeed());
-    app.data.voyage = v;
+    app.data[W.journeyKey] = QQ.voyage.newVoyage(app.journey().number + 1, QQ.rng.randomSeed());
     flush();
     if (arrivalCard) { arrivalCard.close(); arrivalCard = null; }
     fadeTo(function () { if (surface) surface.clear(); goTravel(); });
@@ -175,10 +186,11 @@
   // ---------- cloud cover ----------
   // A full-screen layer of planet-tinted clouds. A scene is swapped only while it is fully opaque.
   var coverEl = null, coverShown = -1;
-  function cover(opacity, tint) {
+  function cover(opacity, tint, dark) {
     if (!coverEl) coverEl = document.getElementById('clouds');
     if (!coverEl) return;
     if (tint) coverEl.style.setProperty('--tint', tint);
+    if (dark !== undefined) coverEl.classList.toggle('dark', !!dark);   // a dark gateway instead of clouds
     opacity = Math.round(Math.max(0, Math.min(1, opacity)) * 100) / 100;
     if (opacity === coverShown) return;
     coverShown = opacity;
@@ -204,19 +216,24 @@
 
   // Into space for the current leg. departFrom (a stop index) plays the climb away from that planet first.
   function goTravel(departFrom) {
+    var v = app.journey();
     view = 'travel';
     approach = 0;
     meter.reset();
     judge.reset();
-    if (travel) travel.setStop(app.data.voyage.leg);
-    sights.setLeg(QQ.space.sightsForLeg(app.data.voyage.seed, app.data.voyage.leg));
-    if (travel) travel.clearSight();
+    if (travel) travel.setStop(v.leg);
+    if (sights) {
+      sights.setLeg(W.sights.forLeg(v.seed, v.leg));
+      if (travel) travel.clearSight();
+    }
     sightBanner.until = 0;
+    encBanner.until = 0;
+    lastEnc = null;
     hud.showTravel(true);
     if (travel && departFrom !== undefined) {
       travel.depart(departFrom);
       app.mode = 'departing';
-      seq = { kind: 'departure', tl: QQ.space.timeline('departure', reduced()), t: 0 };
+      seq = { kind: 'departure', tl: W.timeline('departure', reduced()), t: 0 };
     } else {
       if (travel) travel.depart(null);
       app.mode = 'travel';
@@ -233,7 +250,8 @@
       return;
     }
     app.mode = 'leaving';
-    cover(0, STOPS[fromLeg].fog);
+    var c0 = W.cover('takeoff', { name: '', p: 0, done: false }, STOPS[fromLeg]);
+    cover(0, c0.tint, c0.dark);
     surface.takeOff(reduced(), function () {
       if (at !== place) return;
       app.mode = 'covered';
@@ -247,26 +265,26 @@
 
   // landing: play the descent through the clouds (the cover is up when this is called).
   function land(isNew, landing) {
-    var v = app.data.voyage, leg = v.leg, at = place;
-    var species = QQ.guide.discover(app.data, v.number, v.seed, leg, QQ.space.speciesCount(leg));
+    var v = app.journey(), leg = v.leg, at = place;
+    var items = W.discover(app.data, v, leg);
     flush();
     app.mode = 'surface';
     seq = null;
     hud.showTravel(false);
     var isFinal = leg === STOPS.length - 1;
-    var seeds = species.map(function (s) { return s.seed; });
+    var args = W.surfaceArgs(items, leg, v);
     var landed;
     if (surface && landing) {
       view = 'surface';
       landed = new Promise(function (resolve) {
-        surface.enter(leg, seeds, { landing: true, reduced: reduced(), on: function (ev) {
+        surface.enter(leg, args, { landing: true, reduced: reduced(), on: function (ev) {
           if (at !== place) return;
           if (ev === 'touchdown' && isNew && !isFinal) QQ.sfx.play('arrive');
           if (ev === 'landed') resolve();
         } });
       });
     } else {
-      if (surface) { view = 'surface'; surface.enter(leg, seeds); }
+      if (surface) { view = 'surface'; surface.enter(leg, args); }
       cover(0);
       if (isNew && !isFinal) QQ.sfx.play('arrive');
       landed = Promise.resolve();
@@ -274,21 +292,21 @@
     landed.then(function () {
       if (at !== place) return;
       var big = isNew && isFinal
-        ? ui.celebrate({ icon: '🏆', title: 'Mission complete!', subtitle: 'Your quiet crew flew all the way to ' + STOPS[leg].name + '!', big: true, sound: 'finale' })
+        ? ui.celebrate({ icon: '🏆', title: W.words.finaleTitle, subtitle: W.words.finaleSub(STOPS[leg].name), big: true, sound: 'finale' })
         : Promise.resolve();
       big.then(function () { setTimeout(showCard, landing ? 900 : isNew && !isFinal ? 2200 : 600); });
     });
     function showCard() {
       if (at !== place) return;   // a new voyage or a backup took over meanwhile
       if (arrivalCard) arrivalCard.close();
-      var card = arrivalCard = ui.arrival.show({ stopIndex: leg, species: species, isFinal: isFinal });
+      var card = arrivalCard = ui.arrival.show(W.card(leg, items, isFinal, v));
       card.done.then(function (choice) {
         if (at !== place) return;
         if (arrivalCard === card) arrivalCard = null;
         if (choice === 'newVoyage') {     // after the finale: a fresh voyage, taking off from here
-          app.data.voyage = QQ.voyage.newVoyage(app.data.voyage.number + 1, QQ.rng.randomSeed());
+          app.data[W.journeyKey] = QQ.voyage.newVoyage(app.journey().number + 1, QQ.rng.randomSeed());
         } else {
-          QQ.voyage.continueVoyage(app.data.voyage, STOPS.length);
+          QQ.voyage.continueVoyage(app.journey(), STOPS.length);
         }
         flush();
         leave(leg);
@@ -299,10 +317,11 @@
   function beginArrival() {
     flush();
     app.mode = 'arriving';
-    if (travel) travel.clearSight();
+    if (travel && sights) travel.clearSight();
     sightBanner.until = 0;
+    encBanner.until = 0;
     if (!renderer) { land(true); return; }
-    seq = { kind: 'entry', tl: QQ.space.timeline('entry', reduced()), t: 0 };
+    seq = { kind: 'entry', tl: W.timeline('entry', reduced()), t: 0 };
     approach = 0;
   }
 
@@ -310,18 +329,18 @@
   function stepSequence(dt) {
     if (!seq) return;
     seq.t += dt;
-    var ph = QQ.space.phaseAt(seq.tl, seq.t), stop = STOPS[app.data.voyage.leg];
+    var ph = QQ.timeline.phaseAt(seq.tl, seq.t), stop = STOPS[app.journey().leg];
     if (seq.kind === 'entry') {
-      approach = ph.name === 'dive' ? ph.p : 1;
-      if (ph.name === 'atmosphere') cover(0.55 * ph.p, stop.fog);
-      else if (ph.name === 'clouds' || ph.done) cover(ph.done ? 1 : 0.55 + 0.45 * ph.p, stop.fog);
+      approach = ph.name === seq.tl.phases[0].name && !ph.done ? ph.p : 1;   // the first phase is the approach
+      var c = W.cover('entry', ph, stop);
+      cover(c.opacity, c.tint, c.dark);
       if (ph.done) {
         seq = null;
         app.mode = 'covered';
         afterPaint(function () { land(true, true); });
       }
     } else if (seq.kind === 'departure') {
-      cover(ph.name === 'clearing' ? 1 - ph.p : 0);
+      cover(W.cover('departure', ph).opacity);
       if (ph.done) {
         seq = null;
         app.mode = 'travel';
@@ -332,7 +351,7 @@
   }
 
   function enterCurrentPlace() {
-    var v = app.data.voyage;
+    var v = app.journey();
     place++;
     seq = null;
     hud.setVisible(true);
@@ -348,7 +367,7 @@
     var dt = Math.min(QQ.voyage.MAX_DT, Math.max(0, (now - lastFrame) / 1000));
     lastFrame = now;
     var t = now / 1000;
-    var v = app.data.voyage, s = app.data.settings;
+    var v = app.journey(), s = app.data.settings;
 
     var heard = listen(t);
     var ok = heard.state === 'ok';
@@ -368,26 +387,41 @@
     else status = judge.update(dt, app.relDb !== null && app.relDb > relThreshold(), app.paused);
     app.status = status;
 
+    var enc = null;
     if (app.mode === 'travel') {
-      var res = QQ.voyage.step(v, status === 'quiet' || status === 'drifting' ? status : 'orbit', dt, legSeconds());
+      var res = QQ.voyage.step(v, status === 'quiet' || status === 'drifting' ? status : 'orbit', dt, legSeconds(),
+        W.floor ? W.floor(v) : 0);
       dirty = dirty || status === 'quiet' || status === 'drifting';
       if (status === 'quiet' && !app.simulate.on) {   // pretend quiet doesn't count in the stats
         quietAccum += dt;
         if (quietAccum >= 10) { QQ.store.addQuietSeconds(app.data, new Date(), quietAccum); quietAccum = 0; }
       }
-      var seen = sights.update(v.progress);       // a wonder earned by reaching its mark
+      var seen = sights ? sights.update(v.progress) : null;       // a wonder earned by reaching its mark
       if (seen && travel) {
         travel.startSight(seen);
-        var sd = QQ.space.SIGHTS[seen];
+        var sd = W.sights.SIGHTS[seen];
         sightBanner = { text: sd.icon + ' ' + sd.text, until: t + 7 };
       }
+      // Someone naughty on the road: say who when they appear, and cheer each one won over.
+      if (W.won) {
+        var wins = W.won(app.data, v);
+        if (wins.length) { encBanner = { text: wins[wins.length - 1], until: t + 6 }; dirty = true; }
+      }
+      enc = W.encounter ? W.encounter(v) : null;
+      if (enc && (!lastEnc || lastEnc.slot !== enc.slot)) encBanner = { text: W.meetText(enc), until: t + 7 };
+      lastEnc = enc;
       if (res.arrivedAt !== null) beginArrival();
     }
 
-    hud.update({ status: app.mode === 'departing' ? 'launch' : status, relDb: app.relDb, relThreshold: relThreshold(), fraction: v.progress, leg: v.leg,
+    var shown = app.mode === 'departing' ? 'launch' : status;
+    if (enc && status === 'quiet') shown = 'charm';
+    else if (enc && status === 'drifting') shown = 'mischief';
+    hud.update({ status: shown, relDb: app.relDb, relThreshold: relThreshold(), fraction: v.progress, leg: v.leg,
       complete: v.complete, paused: app.paused, simulated: app.simulate.on });
-    if (app.mode === 'travel' && app.paused) hud.banner('🛰️ In orbit: press Space to fly on');
+    hud.foe(enc && W.foePanel ? W.foePanel(enc) : null);
+    if (app.mode === 'travel' && app.paused) hud.banner(W.words.pausedBanner);
     else if (app.mode === 'travel' && status === 'nomic') hud.banner(MIC_BANNERS[heard.state], true);
+    else if (app.mode === 'travel' && t < encBanner.until) hud.banner(encBanner.text);
     else if (app.mode === 'travel' && t < sightBanner.until) hud.banner(sightBanner.text);
     else hud.banner('');
 
@@ -397,12 +431,11 @@
       if (view === 'surface') {
         surface.update(dt, t);
         var sp = surface.phase();     // the clouds part as we land, and close in as we climb away
-        if (sp && sp.kind === 'intro') cover(sp.name === 'clearing' ? 1 - sp.p : 0);
-        else if (sp && sp.kind === 'takeoff') cover(sp.name === 'climb' ? sp.p : 0);
+        if (sp && (sp.kind === 'intro' || sp.kind === 'takeoff')) cover(W.cover(sp.kind, sp).opacity);
         renderer.render(surface.scene, surface.camera);
       } else {
         travel.update(dt, t, { status: status, fraction: v.progress, approach: app.mode === 'travel' ? 0 : approach,
-          depart: departing, gentle: reduced() });
+          depart: departing, gentle: reduced(), encounter: enc });
         renderer.render(travel.scene, travel.camera);
       }
     }
@@ -428,7 +461,7 @@
     var k = e.key.toLowerCase();
     if (k === ' ') { e.preventDefault(); app.togglePause(); }
     else if (k === 'c') ui.crew.open(app);
-    else if (k === 'g') ui.guide.open(app);
+    else if (k === 'g') W.openCollection(app);
     else if (k === 't') ui.teacher.open(app);
     else if (k === 'f') toggleFullscreen();
   }
@@ -449,10 +482,14 @@
       setTimeout(function () { ui.toast('Quiet Quest couldn’t read its saved data, so it started fresh. Have a backup? Press T, then “Load backup file”.', 10000); }, 1500);
     }
     QQ.sfx.setMuted(app.data.settings.muted);
-    hud = ui.hud.create(ui.root(), STOPS, {
+    W = app.world = QQ.worlds.get(app.data.world);
+    STOPS = W.STOPS;
+    if (W.sights) sights = W.sights.createTracker();
+    document.body.setAttribute('data-world', W.id);
+    hud = ui.hud.create(ui.root(), W, {
       togglePause: app.togglePause,
       crew: function () { if (!ui.anyModalOpen()) ui.crew.open(app); },
-      guide: function () { if (!ui.anyModalOpen()) ui.guide.open(app); },
+      guide: function () { if (!ui.anyModalOpen()) W.openCollection(app); },
       teacher: function () { if (!ui.anyModalOpen()) ui.teacher.open(app); },
       fullscreen: toggleFullscreen
     });
@@ -460,9 +497,9 @@
     try {
       renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('scene'), antialias: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      travel = QQ.space.createTravel(renderer);
-      surface = QQ.space.createSurface(renderer);
-      travel.setStop(app.data.voyage.leg);
+      travel = W.createTravel(renderer);
+      surface = W.createSurface(renderer);
+      travel.setStop(app.journey().leg);
     } catch (e) {
       renderer = null;
       ui.toast('3D graphics aren’t available in this browser. Try Chrome or Edge with hardware acceleration on.', 8000);

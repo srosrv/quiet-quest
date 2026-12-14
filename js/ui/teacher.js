@@ -2,6 +2,7 @@
 (function (QQ) {
   var ui = QQ.ui = QQ.ui || {};
   var el = function () { return ui.el.apply(null, arguments); };
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
   function listeningTab(app, body, close) {
     var s = app.data.settings;
@@ -74,7 +75,7 @@
     body.appendChild(el('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '0.8em', color: 'var(--muted)' } },
       el('span', { text: '← stricter' }), el('span', { text: 'more relaxed →' })));
     body.appendChild(fine);
-    body.appendChild(el('h3', { text: 'Minutes of quiet per planet' }));
+    body.appendChild(el('h3', { text: app.world.words.perStop }));
     body.appendChild(chips);
     body.appendChild(el('h3', { text: 'Extras' }));
     body.appendChild(el('label', { class: 'field' }, muteBox, ' Mute celebration sounds'));
@@ -127,7 +128,7 @@
       crew.forEach(function (s) {
         list.appendChild(el('div', { class: 'item' },
           el('span', { class: 'nm', text: s.name }),
-          el('span', { class: 'fine', text: '⭐ ' + s.stars.length + ' · ' + QQ.crew.rankFor(s.stars.length).name }),
+          el('span', { class: 'fine', text: '⭐ ' + s.stars.length + ' · ' + QQ.crew.rankFor(s.stars.length, app.rankNames()).name }),
           el('button', { class: 'btn small ghost', text: '✏️', title: 'Rename', onclick: function () { renameDialog(s); } }),
           el('button', { class: 'btn small ghost', text: '🗑', title: 'Remove', onclick: function () {
             ui.confirm('Remove ' + s.name + ' from the crew? Their stars will be deleted.', 'Remove', true).then(function (ok) {
@@ -255,16 +256,17 @@
   }
 
   function voyageTab(app, body, close) {
-    var v = app.data.voyage, stops = QQ.space.STOPS;
+    var W = app.world, w = W.words, v = app.journey();
     var daily = app.data.stats.daily, today = QQ.store.dayKey(new Date());
     var week = 0;
     for (var i = 0; i < 7; i++) {
       var d = new Date(); d.setDate(d.getDate() - i);
       week += daily[QQ.store.dayKey(d)] || 0;
     }
-    var status = v.complete ? 'Reached Lumora! 🎉' : (v.arrived ? 'Landed on ' + stops[v.leg].name : 'Flying to ' + stops[v.leg].name + ' — ' + Math.floor(v.progress * 100) + '%');
-    body.appendChild(el('h3', { text: 'This voyage' }));
-    body.appendChild(el('p', null, 'Voyage ' + v.number + ': ' + status));
+    body.appendChild(el('h3', { text: 'Adventure' }));
+    body.appendChild(ui.worldChoice(app, true));
+    body.appendChild(el('h3', { text: 'This ' + w.journeyName }));
+    body.appendChild(el('p', null, cap(w.journeyName) + ' ' + v.number + ': ' + w.where(v)));
     body.appendChild(el('p', null, '🤫 Quiet time today: ' + Math.round((daily[today] || 0) / 60) + ' min · last 7 days: ' + Math.round(week / 60) + ' min'));
     body.appendChild(el('h3', { text: 'Quiet minutes per school day' }));
     body.appendChild(quietChart(QQ.store.quietSeries(app.data, new Date(), CHART_DAYS), today,
@@ -278,7 +280,8 @@
         var data = QQ.store.fromBackup(String(reader.result));
         file.value = '';
         if (!data) { ui.toast('That file isn’t a Quiet Quest backup. Nothing was changed.', 4000); return; }
-        ui.confirm('Replace everything on this computer with the backup (' + data.crew.length + ' crew, ' + data.species.length + ' species)?', 'Load backup').then(function (ok) {
+        var found = data.species.length + ' species' + (data.foes.length ? ', ' + data.foes.length + ' rogues' : '');
+        ui.confirm('Replace everything on this computer with the backup (' + data.crew.length + ' crew, ' + found + ')?', 'Load backup').then(function (ok) {
           if (ok) { app.replaceData(data); close(); ui.toast('Backup loaded ✓'); }
         });
       };
@@ -293,15 +296,15 @@
 
     body.appendChild(el('h3', { text: 'Start over' }));
     body.appendChild(el('div', { class: 'row' },
-      el('button', { class: 'btn ghost', text: '🔄 New voyage (keep crew and guide)', onclick: function () {
-        ui.confirm('Start a brand-new voyage from home? Crew stars and the Field Guide are kept.', 'New voyage').then(function (ok) { if (ok) { close(); app.newVoyage(); } });
+      el('button', { class: 'btn ghost', text: '🔄 ' + w.newJourney + ' (keep crew and ' + w.collectionShort + ')', onclick: function () {
+        ui.confirm('Start a brand-new ' + w.journeyName + ' from home? Crew stars and the ' + w.collection + ' are kept.', w.newJourney).then(function (ok) { if (ok) { close(); app.newVoyage(); } });
       } }),
       el('button', { class: 'btn danger', text: 'Erase everything', onclick: function () {
-        ui.confirm('Erase ALL Quiet Quest data on this computer (crew, stars, Field Guide, settings)? This can’t be undone, unless you saved a backup file.', 'Erase everything', true).then(function (ok) { if (ok) { close(); app.eraseAll(); } });
+        ui.confirm('Erase ALL Quiet Quest data on this computer (crew, stars, both worlds’ progress and discoveries, settings)? This can’t be undone, unless you saved a backup file.', 'Erase everything', true).then(function (ok) { if (ok) { close(); app.eraseAll(); } });
       } })));
 
     body.appendChild(el('h3', { text: 'Keyboard shortcuts' }));
-    [['Space', 'Pause / resume (“in orbit”)'], ['C', 'Award a star'], ['G', 'Field Guide'], ['T', 'Teacher settings'], ['F', 'Full screen'], ['Esc', 'Close a panel']].forEach(function (k) {
+    [['Space', 'Pause / resume (“' + w.status.orbit.label.toLowerCase() + '”)'], ['C', 'Award a star'], ['G', w.collection], ['T', 'Teacher settings'], ['F', 'Full screen'], ['Esc', 'Close a panel']].forEach(function (k) {
       body.appendChild(el('div', { style: { margin: '0.3em 0' } }, el('span', { class: 'kbd', text: k[0] }), '  ' + k[1]));
     });
   }
@@ -311,7 +314,9 @@
     var m = ui.modal({ wide: true, dismissable: true, onClose: function () { if (cleanup) cleanup(); } });
     var body = el('div');
     var tabs = el('div', { class: 'tabs' });
-    var TABS = [['listening', '🎤 Listening'], ['crew', '🧑‍🚀 Crew'], ['voyage', '🚀 Voyage & backups']];
+    var W = app.world;
+    var TABS = [['listening', '🎤 Listening'], ['crew', W.ranks[0].icon + ' ' + cap(W.words.crewWord)],
+      ['voyage', W.icon + ' ' + cap(W.words.journeyName) + ' & backups']];
     function show(id) {
       if (cleanup) { cleanup(); cleanup = null; }
       ui.clear(body);
