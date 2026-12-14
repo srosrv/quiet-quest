@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Nothing in this page may talk to the network: no servers, no analytics, no fonts. -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+  <title>Quiet Quest</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="clouds" aria-hidden="true"><div class="puffs a"></div><div class="puffs b"></div><div class="puffs c"></div></div>
+  <div id="ui"></div>
+  <div id="fade"></div>
+
+  <script src="vendor/three.js"></script>
+
+  <script src="js/core/ns.js"></script>
+  <script src="js/core/rng.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/noise.js"></script>
+  <script src="js/core/voyage.js"></script>
+  <script src="js/core/crew.js"></script>
+  <script src="js/core/guide.js"></script>
+
+  <script src="js/audio/mic.js"></script>
+  <script src="js/audio/sfx.js"></script>
+
+  <script src="js/scenarios/space/planets.js"></script>
+  <script src="js/scenarios/space/creatures.js"></script>
+  <script src="js/scenarios/space/journey.js"></script>
+  <script src="js/scenarios/space/behaviors.js"></script>
+  <script src="js/scenarios/space/ship.js"></script>
+  <script src="js/scenarios/space/travel.js"></script>
+  <script src="js/scenarios/space/sights.js"></script>
+  <script src="js/scenarios/space/flora.js"></script>
+  <script src="js/scenarios/space/fx.js"></script>
+  <script src="js/scenarios/space/critters.js"></script>
+  <script src="js/scenarios/space/surface.js"></script>
+  <script src="js/scenarios/space/portraits.js"></script>
+
+  <script src="js/ui/dom.js"></script>
+  <script src="js/ui/hud.js"></script>
+  <script src="js/ui/setup.js"></script>
+  <script src="js/ui/celebrate.js"></script>
+  <script src="js/ui/arrival.js"></script>
+  <script src="js/ui/crew-panel.js"></script>
+  <script src="js/ui/guide-panel.js"></script>
+  <script src="js/ui/teacher.js"></script>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

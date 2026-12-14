@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Scene lab</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}
+#info{position:fixed;left:8px;top:8px;color:#fff;font:14px monospace;background:#0008;padding:4px 8px}</style></head>
+<body><div id="info"></div>
+<script src="../vendor/three.js"></script>
+<script src="../js/core/ns.js"></script>
+<script src="../js/core/rng.js"></script>
+<script src="../js/scenarios/space/planets.js"></script>
+<script src="../js/scenarios/space/creatures.js"></script>
+<script src="../js/scenarios/space/journey.js"></script>
+<script src="../js/scenarios/space/behaviors.js"></script>
+<script src="../js/scenarios/space/ship.js"></script>
+<script src="../js/scenarios/space/travel.js"></script>
+<script src="../js/scenarios/space/sights.js"></script>
+<script src="../js/scenarios/space/flora.js"></script>
+<script src="../js/scenarios/space/fx.js"></script>
+<script src="../js/scenarios/space/critters.js"></script>
+<script src="../js/scenarios/space/surface.js"></script>
+<script>
+// Dev-only: ?scene=travel&stop=0&status=quiet&fraction=0.5&approach=0  or  ?scene=surface&stop=0
+var q = new URLSearchParams(location.search);
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+var stop = +(q.get('stop') || 0), sceneName = q.get('scene') || 'travel';
+var view;
+if (sceneName === 'travel') { view = QQ.space.createTravel(renderer); view.setStop(stop); if (q.get('sight')) view.startSight(q.get('sight')); }
+else {
+  view = QQ.space.createSurface(renderer);
+  var seeds = []; for (var i = 0; i < QQ.space.speciesCount(stop); i++) seeds.push(QQ.rng.hash('lab:' + stop + ':' + i));
+  window.events = [];
+  view.enter(stop, seeds, q.get('landing') ? { landing: true, reduced: q.get('reduced') === '1', on: function (e) { events.push(e + '@' + performance.now().toFixed(0)); } } : null);
+}
+function size() { renderer.setSize(innerWidth, innerHeight); view.resize(innerWidth, innerHeight); }
+addEventListener('resize', size); size();
+var last = performance.now(), frames = 0, fpsT = 0;
+window.lab = { status: q.get('status') || 'quiet', fraction: +(q.get('fraction') || 0.3), approach: +(q.get('approach') || 0), depart: null };
+function loop(now) {
+  var dt = Math.min(0.25, (now - last) / 1000); last = now;
+  var t = now / 1000;
+  if (sceneName === 'travel') view.update(dt, t, lab); else view.update(dt, t);
+  renderer.render(view.scene, view.camera);
+  frames++; fpsT += dt; if (fpsT > 1) { document.getElementById('info').textContent = sceneName + ' fps ' + frames + ' calls ' + renderer.info.render.calls; frames = 0; fpsT = 0; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script></body></html>

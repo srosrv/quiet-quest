@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Creature lab</title>
+<style>html,body{margin:0;height:100%;background:#223}canvas{display:block}</style></head>
+<body>
+<script src="../vendor/three.js"></script>
+<script src="../js/core/ns.js"></script>
+<script src="../js/core/rng.js"></script>
+<script src="../js/scenarios/space/planets.js"></script>
+<script src="../js/scenarios/space/creatures.js"></script>
+<script>
+// Dev-only page: a grid of creatures for one planet. ?stop=0..7&seed=1
+var q = new URLSearchParams(location.search);
+var stop = QQ.space.STOPS[+(q.get('stop') || 0)];
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(stop.sky[1]);
+var cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+cam.position.set(0, 4.2, 9.5); cam.lookAt(0, 0.4, 0);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x666688, 1.6));
+var sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(3, 6, 5); scene.add(sun);
+var list = [];
+for (var i = 0; i < 12; i++) {
+  var g = QQ.space.creatures.genome(QQ.rng.hash((q.get('seed') || 1) + ':' + i), stop.theme);
+  var c = QQ.space.creatures.build(g, { glow: stop.night });
+  c.position.set((i % 4 - 1.5) * 2.6, 0, (Math.floor(i / 4) - 1) * 2.4);
+  scene.add(c); list.push(c);
+}
+function loop(ms) {
+  var t = ms / 1000;
+  list.forEach(function (c, i) { c.rotation.y = Math.sin(t * 0.5 + i) * 0.6; c.userData.animate(t, { speed: 0.5, airborne: c.userData.move === 'fly' }); });
+  renderer.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script></body></html>
