@@ -16,6 +16,8 @@
     sun.position.set(2, 4, 5);
     scene.add(sun);
     var camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+    // The same soft sky light the game has (the characters' materials expect it).
+    if (K.look) { scene.environment = K.look.environment(renderer, '#bfe3ff', '#fff6e6', '#c9bda6'); scene.environmentIntensity = 0.8; }
     return { renderer: renderer, scene: scene, camera: camera };
   }
 

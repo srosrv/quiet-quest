@@ -81,6 +81,18 @@
     body.appendChild(el('label', { class: 'field' }, muteBox, ' Mute celebration sounds'));
     body.appendChild(el('label', { class: 'field' }, simBox, ' Noise simulator (demo the app, or test without a microphone)'));
     body.appendChild(simRow);
+    if (app.world.applyQuality) {
+      var gfx = el('select', { onchange: function () { app.setGraphics(gfx.value); describeGfx(); } },
+        el('option', { value: 'auto', text: 'Automatic' }), el('option', { value: 'high', text: 'High' }), el('option', { value: 'standard', text: 'Standard' }));
+      gfx.value = s.graphics || 'auto';
+      var gfxNote = el('span', { style: { color: 'var(--muted)', fontSize: '0.85em' } });
+      var describeGfx = function () {
+        var lv = app.graphicsLevel();
+        gfxNote.textContent = gfx.value === 'auto' ? (lv ? '  (now: ' + lv + ', it lowers the detail by itself if this computer is slow)' : '') : '';
+      };
+      describeGfx();
+      body.appendChild(el('label', { class: 'field' }, 'Graphics: ', gfx, gfxNote));
+    }
     return function () { live = false; };
   }
 

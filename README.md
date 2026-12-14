@@ -72,6 +72,10 @@ microphone, the app runs the silence check.
 
 The same buttons are in the top-right corner of the screen.
 
+The Knight’s Quest draws a detailed 3D countryside with soft shadows. If a computer
+struggles, it lowers the detail by itself after a few seconds. To choose instead, use
+**Teacher settings → Extras → Graphics** (Automatic, High or Standard).
+
 ## How the noise rules work
 
 - The silence check measures your room’s normal background hum (fans, projector), *for
@@ -108,7 +112,7 @@ The same buttons are in the top-right corner of the screen.
   computer. The page is locked so it *can’t* make network connections.
 - Clearing the browser’s data would erase it, so use **Teacher settings → Voyage &
   backups → Save backup file** now and then. **Load backup file** restores it, on
-  this computer or another (each computer keeps its own microphone setup).
+  this computer or another (each computer keeps its own microphone setup and Graphics choice).
 - **Erase everything** wipes all Quiet Quest data from this computer.
 
 ## For developers
@@ -121,10 +125,15 @@ sharing one global `QQ` object, so the page works from `file://`.
 - `js/core/worlds.js`: the world registry; each world supplies its words, scenes and hooks.
 - `js/scenarios/space/`: the space voyage (planets, creatures, ship, scenes).
 - `js/scenarios/knight/`: the Knight’s Quest (castles, road and troublemakers, the ride,
-  courtyards, clues, low-poly model kit).
+  courtyards, clues, model kit, lighting and the quality levels).
+- `js/assets/knight-*.js`: the Knight’s Quest models (trees, plants, rocks, village and
+  castle pieces, props and the horse), packed as base64 glTF by
+  `tools/build-knight-assets.py` so they load from `file://`. Only the knight world loads them.
 - `js/ui/`: setup, HUD, panels, celebrations.
 - `vendor/three.js`: three.js r187 converted from ES modules to a classic script by
   `tools/vendor-three.py` (browsers won't load modules from `file://`).
+  `vendor/three-addons.js` (glTF loader and helpers) is made the same way by
+  `tools/vendor-three-addons.py`.
 
 Run the tests: the logic, plus the setup screens on a stand-in page (uses macOS’s
 built-in JavaScriptCore, so no Node is needed):
@@ -140,3 +149,10 @@ preview scenes and creatures (add `&landing=1` to a surface scene to watch a lan
 setup with the simulator, `#demo&fast` for 15-second legs, and `&reduced` to try the
 reduced-motion landing. For the knight, add `world=knight` to the scene lab
 (`&scene=travel`, `&scene=surface&clue=kite`, or `&scene=foes` for the troublemaker line-up).
+
+## Credits
+
+- [three.js](https://threejs.org/) (MIT licence, see `vendor/three-LICENSE.txt`).
+- Knight’s Quest models by [Quaternius](https://quaternius.com/), released as CC0 (public
+  domain): Stylized Nature MegaKit, Medieval Village MegaKit, Fantasy Props MegaKit and
+  an animated horse. Recoloured and rearranged for this app.

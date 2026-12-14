@@ -9,7 +9,7 @@
   function defaults() {
     return {
       version: 1,
-      settings: { micId: null, baselineDb: null, baselineMic: null, level: 'whisper', fineTune: 0, legMinutes: 10, muted: false },
+      settings: { micId: null, baselineDb: null, baselineMic: null, level: 'whisper', fineTune: 0, legMinutes: 10, muted: false, graphics: 'auto' },
       crew: [],
       world: 'space',
       voyage: { number: 1, seed: QQ.rng.randomSeed(), leg: 0, progress: 0, arrived: false, complete: false },
@@ -70,6 +70,7 @@
     if (isNum(s.fineTune)) d.settings.fineTune = clamp(s.fineTune, -10, 10);
     if (LEG_MINUTES.indexOf(s.legMinutes) >= 0) d.settings.legMinutes = s.legMinutes;
     d.settings.muted = s.muted === true;
+    if (['auto', 'high', 'standard'].indexOf(s.graphics) >= 0) d.settings.graphics = s.graphics;
 
     function normJourney(v, into) {
       v = isObj(v) ? v : {};
@@ -146,7 +147,8 @@
 
   // A backup brings the class's data, but this computer keeps its own microphone setup.
   function mergeBackup(current, incoming) {
-    ['micId', 'baselineDb', 'baselineMic'].forEach(function (k) { incoming.settings[k] = current.settings[k]; });
+    // The microphone and how much 3D detail it can draw belong to this computer.
+    ['micId', 'baselineDb', 'baselineMic', 'graphics'].forEach(function (k) { incoming.settings[k] = current.settings[k]; });
     incoming.world = current.world;     // both worlds' progress comes from the backup; the world in use stays
     return incoming;
   }

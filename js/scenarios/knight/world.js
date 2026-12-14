@@ -75,6 +75,17 @@
       else if (kind === 'takeoff') o = ph.name === 'gate' ? ph.p : 0;
       return { opacity: o, tint: undefined, dark: true };
     },
+    // Loads the premade models first (a missing pack falls back to code-built scenery).
+    prepare: function () {
+      return K.assets.load().catch(function (e) { console.warn('Knight models not loaded:', e && e.message); });
+    },
+    abandonPrepare: function () { K.assets.abandon(); },
+    // Graphics level (QQ.quality): sharpness, shadows and how much grass.
+    applyQuality: function (level, renderer, views) {
+      K.look.level = level;
+      renderer.setPixelRatio(K.look.pixelRatio(level));
+      views.forEach(function (v) { if (v && v.setQuality) v.setQuality(level); });
+    },
     createTravel: function (renderer) { return K.createRide(renderer); },
     createSurface: function (renderer) { return K.createCourtyard(renderer); },
     // Never drift back past the enemy being faced, or one already won over.

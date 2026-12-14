@@ -20,7 +20,7 @@
       fact: 'The walls of Bramblewick are covered in blackberry brambles. Every autumn the whole castle has a jam-making contest.',
       dot: dot('#d39be8', '#6b3d8a'), night: false,
       land: { ground: '#6fb35e', ground2: '#5a9a52', road: '#cdb184', sky: ['#8fc6ee', '#e6f2ff'], fog: '#dbe8f3', trees: 'bramble', props: ['hedge', 'fence', 'cows'] },
-      castle: { stone: '#b9a99a', roof: '#7b3f9e', flag: '#e85d9a', towers: 3, shape: 'classic' }
+      castle: { stone: '#b9a99a', roof: '#7b3f9e', flag: '#e85d9a', towers: 3, shape: 'classic', vines: true }
     },
     {
       id: 'puddingstone', name: 'Puddingstone Keep',

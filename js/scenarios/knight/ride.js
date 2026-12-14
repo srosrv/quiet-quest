@@ -19,10 +19,12 @@
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 3200);
     scene.fog = new THREE.Fog(0xcfe9f7, 140, 1250);
-    var hemi = new THREE.HemisphereLight(0xdff1ff, 0x6a7a4a, 1.25);
-    var sun = new THREE.DirectionalLight(0xfff2dd, 2.1);
-    sun.position.set(-60, 90, 40);
-    scene.add(hemi, sun);
+    K.look.setupRenderer(renderer);
+    var hemi = new THREE.HemisphereLight(0xdff1ff, 0x857c68, 0.6);
+    var sun = K.look.sun(0xfff2dd, 2.4, 64);
+    var SUN_DIR = new THREE.Vector3(-60, 90, 40).normalize(), sunAt = new THREE.Vector3();
+    var envTex = null;
+    scene.add(hemi, sun, sun.target);
 
     var rider = K.buildRider();
     scene.add(rider.group);
@@ -54,10 +56,15 @@
       castle = K.buildCastle(stop);
       scene.add(castle.group);
       scene.fog.color.set(stop.land.fog);
-      hemi.intensity = stop.night ? 0.55 : 1.25;
+      K.look.free(envTex);
+      envTex = K.look.environment(renderer, stop.land.sky[0], stop.land.sky[1], stop.land.ground);
+      scene.environment = envTex;
+      scene.environmentIntensity = stop.night ? 0.35 : 0.75;
+      hemi.intensity = stop.night ? 0.35 : 0.6;
       hemi.color.set(stop.night ? 0x8a9aff : 0xdff1ff);
-      sun.intensity = stop.night ? 0.7 : 2.1;
+      sun.intensity = stop.night ? 0.8 : 2.4;
       sun.color.set(stop.night ? 0xbfc8ff : 0xfff2dd);
+      if (country.setQuality) country.setQuality(K.look.level);
       clearFoe();
       lastEnc = null;
       lastD = null;
@@ -211,6 +218,12 @@
       }
       camera.position.copy(camPos);
       camera.lookAt(look);
+      K.look.aim(sun, SUN_DIR, sunAt.set(0, 0, kz - 14), 120);   // shadows framed on the knight and the road ahead
+    }
+
+    function setQuality(level) {
+      K.look.applyToSun(sun, level);
+      if (country && country.setQuality) country.setQuality(level);
     }
 
     function resize(w, h) {
@@ -219,7 +232,7 @@
       camera.updateProjectionMatrix();
     }
 
-    return { scene: scene, camera: camera, setStop: setStop, depart: depart, update: update, resize: resize,
+    return { scene: scene, camera: camera, setStop: setStop, depart: depart, update: update, resize: resize, setQuality: setQuality,
       startSight: function () {}, clearSight: function () {} };
   };
 })(globalThis.QQ = globalThis.QQ || {});

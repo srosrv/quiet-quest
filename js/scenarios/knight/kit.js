@@ -1,5 +1,5 @@
-// Low-poly building kit for the Knight's Quest: models are made of simple coloured parts,
-// merged into one geometry (vertex colours) so a whole tree or sheep is one draw call.
+// Building kit for the Knight's Quest's code-built models: smooth coloured parts, merged into one
+// geometry (vertex colours) so a whole troublemaker or sheep is one draw call.
 (function (QQ) {
   var K = QQ.knight = QQ.knight || {};
   var kit = K.kit = {};
@@ -13,17 +13,18 @@
     var g;
     switch (name) {
       case 'box': g = new THREE.BoxGeometry(1, 1, 1); break;
-      case 'ball': g = new THREE.IcosahedronGeometry(0.5, 1); break;
-      case 'ball0': g = new THREE.IcosahedronGeometry(0.5, 0); break;
-      case 'smooth': g = new THREE.SphereGeometry(0.5, 14, 10); break;
-      case 'cyl': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 10); break;
-      case 'cyl6': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6); break;
-      case 'taper': g = new THREE.CylinderGeometry(0.34, 0.5, 1, 12); break;     // narrower at the top
-      case 'cone': g = new THREE.ConeGeometry(0.5, 1, 10); break;
-      case 'cone6': g = new THREE.ConeGeometry(0.5, 1, 6); break;
+      case 'ball': g = new THREE.IcosahedronGeometry(0.5, 3); break;
+      case 'ball0': g = new THREE.IcosahedronGeometry(0.5, 1); break;          // small round bits (smooth-shaded, 80 triangles)
+      case 'round': g = new THREE.IcosahedronGeometry(0.5, 2); break;          // character parts: round outline, 320 triangles
+      case 'smooth': g = new THREE.SphereGeometry(0.5, 32, 20); break;
+      case 'cyl': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 24); break;
+      case 'cyl6': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 14); break;
+      case 'taper': g = new THREE.CylinderGeometry(0.34, 0.5, 1, 24); break;     // narrower at the top
+      case 'cone': g = new THREE.ConeGeometry(0.5, 1, 24); break;
+      case 'cone6': g = new THREE.ConeGeometry(0.5, 1, 12); break;
       case 'cone4': g = new THREE.ConeGeometry(0.5, 1, 4); break;
-      case 'disc': g = new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16); break;
-      case 'torus': g = new THREE.TorusGeometry(0.5, 0.12, 6, 16); break;
+      case 'disc': g = new THREE.CylinderGeometry(0.5, 0.5, 0.05, 32); break;
+      case 'torus': g = new THREE.TorusGeometry(0.5, 0.12, 10, 28); break;
       case 'plane': g = new THREE.PlaneGeometry(1, 1); break;
       default: throw new Error('no kit geometry ' + name);
     }
@@ -42,12 +43,24 @@
     return tmpM.compose(tmpP, tmpQ, tmpS);
   }
 
+  // Small round bits (eyes, buttons, noses) don't need a fine sphere: under 22 cm they get a
+  // 320-triangle one, under 6 cm an 80-triangle one. Nobody can tell, and it saves a lot.
+  function shapeFor(pt) {
+    if (typeof pt.g !== 'string') return pt.g;
+    if (pt.g === 'smooth' || pt.g === 'ball' || pt.g === 'round') {
+      var s = pt.s === undefined ? 1 : pt.s, big = typeof s === 'number' ? s : Math.max(s[0], s[1], s[2]);
+      if (big < 0.06) return kit.geo('ball0');
+      if (big < 0.22) return kit.geo('round');
+    }
+    return kit.geo(pt.g);
+  }
+
   // Merges parts into one non-indexed geometry with per-vertex colours.
   kit.merge = function (parts) {
     var pos = [], nor = [], col = [], c = new THREE.Color();
     var nm = new THREE.Matrix3(), v = new THREE.Vector3();
     parts.forEach(function (pt) {
-      var src = typeof pt.g === 'string' ? kit.geo(pt.g) : pt.g;
+      var src = shapeFor(pt);
       var g = src.index ? src.toNonIndexed() : src;
       var m = partMatrix(pt);
       nm.getNormalMatrix(m);
@@ -68,20 +81,75 @@
     return out;
   };
 
-  // One material for everything vertex-coloured (flat, storybook shading).
+  // Like merge, plus texture coordinates in metres / tile, so a texture repeats every `tile` metres
+  // whatever the part's size. Box faces map flat (heights are absolute, so brick courses line up
+  // from part to part); round parts wrap round their sides, with a whole number of repeats.
+  // A part may carry uv: false to be left plain (it takes a texture corner).
+  kit.mergeUV = function (parts, tile) {
+    var pos = [], nor = [], col = [], uvs = [], c = new THREE.Color();
+    var nm = new THREE.Matrix3(), v = new THREE.Vector3(), n = new THREE.Vector3();
+    parts.forEach(function (pt) {
+      var kind = typeof pt.g === 'string' ? pt.g : 'custom';
+      var src = typeof pt.g === 'string' ? kit.geo(pt.g) : pt.g;
+      var g = src.index ? src.toNonIndexed() : src;
+      var sc = pt.s === undefined ? 1 : pt.s, S = pt.uvSize || (typeof sc === 'number' ? [sc, sc, sc] : sc);   // uvSize: a ready-made shape's real size
+      var P0 = pt.p || [0, 0, 0];
+      var m = partMatrix(pt);
+      nm.getNormalMatrix(m);
+      c.set(pt.c);
+      var P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+      var flat = kind === 'box' || pt.uv === 'flat';
+      var around = Math.max(1, Math.round(Math.PI * S[0] / tile)) * tile;          // circumference, whole repeats
+      var slant = kind.indexOf('cone') === 0 ? Math.hypot(S[1], S[0] / 2) : S[1];
+      for (var i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
+        var u = 0, w = 0;
+        if (pt.uv === false) { u = 0; w = 0; }
+        else if (flat) {
+          var ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+          if (ax >= ay && ax >= az) { u = v.z * S[2] + P0[0] + P0[2]; w = v.y * S[1] + P0[1]; }
+          else if (ay >= az) { u = v.x * S[0] + P0[0]; w = v.z * S[2] + P0[2]; }
+          else { u = v.x * S[0] + P0[0] + P0[2]; w = v.y * S[1] + P0[1]; }
+        } else if (Math.abs(n.y) > 0.95 && kind !== 'custom' && kind.indexOf('cone') !== 0) {
+          u = v.x * S[0]; w = v.z * S[2];                                             // a cylinder's flat end
+        } else if (U) {
+          u = U.getX(i) * around; w = U.getY(i) * slant + P0[1] - S[1] / 2;
+        }
+        uvs.push(u / tile, w / tile);
+        v.applyMatrix4(m); pos.push(v.x, v.y, v.z);
+        n.applyMatrix3(nm).normalize(); nor.push(n.x, n.y, n.z);
+        col.push(c.r, c.g, c.b);
+      }
+      if (g !== src) g.dispose();
+    });
+    var out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    out.computeBoundingSphere();
+    return out;
+  };
+
+  // Shared materials for everything vertex-coloured. 'flat' and 'smooth' are now the same smooth,
+  // softly lit surface (the names stay so older parts keep working); 'metal' is for armour.
   var mats = {};
   kit.mat = function (key) {
     key = key || 'flat';
     if (mats[key]) return mats[key];
     var m;
-    if (key === 'flat') m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    else if (key === 'smooth') m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    if (key === 'flat' || key === 'smooth') m = mats.flat || mats.smooth || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
+    else if (key === 'metal') m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.75 });
     else if (key === 'glow') m = new THREE.MeshBasicMaterial({ vertexColors: true });
     m.userData.shared = true;
     return (mats[key] = m);
   };
 
-  kit.mesh = function (parts, matKey) { return new THREE.Mesh(kit.merge(parts), kit.mat(matKey)); };
+  kit.mesh = function (parts, matKey) {
+    var m = new THREE.Mesh(kit.merge(parts), kit.mat(matKey));
+    m.castShadow = m.receiveShadow = matKey !== 'glow';
+    return m;
+  };
 
   // A part spanning from point a to point b, r thick at a (default 'taper': two-thirds as thick at b;
   // pass 'cyl' for an even thickness).
@@ -99,6 +167,7 @@
     var im = new THREE.InstancedMesh(kit.merge(parts), kit.mat(matKey), count);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false;
+    im.castShadow = im.receiveShadow = true;
     return im;
   };
   kit.setInstance = function (im, i, x, y, z, rotY, sx, sy, sz) {
@@ -112,6 +181,7 @@
   kit.dispose = function (obj) {
     if (!obj) return;
     obj.traverse(function (o) {
+      if (o.isInstancedMesh) o.dispose();                    // frees its per-copy placement buffers
       if (o.geometry && !o.isSprite && !o.geometry.userData.shared) o.geometry.dispose();   // sprites share one geometry
       var ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       ms.forEach(function (m) {

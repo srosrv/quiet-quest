@@ -117,6 +117,13 @@ test('backup_keeps_this_computers_microphone', function () {
   eq(merged.crew.length, 1);
 });
 
+test('backup_keeps_this_computers_graphics_choice', function () {
+  var here = QQ.store.defaults();          // the classroom computer: automatic, so it can step down
+  var other = QQ.store.defaults();
+  other.settings.graphics = 'high';        // chosen on a fast computer at home
+  eq(QQ.store.mergeBackup(here, other).settings.graphics, 'auto', 'how much detail a computer can draw belongs to that computer');
+});
+
 // --- names from a saved file get the same cleaning as names typed in the crew panel ---
 test('normalize_cleans_student_names', function () {
   var d = QQ.store.normalize({ crew: [

@@ -43,6 +43,8 @@
   K.createCourtyard = function (renderer) {
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 2000);
+    K.look.setupRenderer(renderer);
+    var sun = null;
     var world = null, rider = null, folk = [], friends = [], clue = null, princess = null, confetti = null, flagGroups = [];
     var seq = null, doneCb = null, parkT = 0, final = false, stop = null, ownTex = [];
     var v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), look = new THREE.Vector3(), from = new THREE.Vector3(), lookFrom = new THREE.Vector3();
@@ -50,16 +52,19 @@
 
     function clear() {
       if (world) { scene.remove(world); kit.dispose(world); }
-      ownTex.forEach(function (t) { t.dispose(); });
+      ownTex.forEach(function (t) { K.look.free(t); });
       ownTex = [];
+      if (sun && sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      sun = null;
       world = null; folk = []; friends = []; clue = null; princess = null; confetti = null; flagGroups = [];
       seq = null;
       if (rider) rider.group.visible = false;
     }
 
     function buildWalls(c, r) {
-      var stone = [], roofs = [], lit = [];
+      var stone = [], roofs = [], lit = [], wood = [], caps = [];
       var dark = shade(c.stone, 0.75), glow = c.windows || stop.night, topsy = c.shape === 'topsy';
+      var CP = K.castleParts, fancy = CP && CP.ready(), wins = [], troofs = [];
       function merlons(x0, z0, x1, z1, y) {
         var len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.floor(len / 1.6)), ang = Math.atan2(x1 - x0, z1 - z0);
         for (var i = 0; i <= n; i++) {
@@ -68,8 +73,9 @@
         }
       }
       function wall(x0, z0, x1, z1) {
-        var len = Math.hypot(x1 - x0, z1 - z0);
-        stone.push({ g: 'box', c: c.stone, p: [(x0 + x1) / 2, WALL_H / 2, (z0 + z1) / 2], s: [1.6, WALL_H, len], r: [0, Math.atan2(x1 - x0, z1 - z0), 0] });
+        var len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0);
+        stone.push({ g: 'box', c: c.stone, p: [(x0 + x1) / 2, WALL_H / 2, (z0 + z1) / 2], s: [1.6, WALL_H, len], r: [0, ang, 0] });
+        stone.push({ g: 'box', c: dark, p: [(x0 + x1) / 2, 0.4, (z0 + z1) / 2], s: [2.0, 0.8, len], r: [0, ang, 0] });      // plinth
         merlons(x0, z0, x1, z1, WALL_H);
       }
       var gx = GATE_W / 2;                 // the wall meets the gate passage exactly
@@ -89,13 +95,17 @@
         stone.push({ g: 'cyl', c: col, p: [p[0], h / 2, p[1]], s: [5, h, 5] });
         stone.push({ g: 'cyl', c: dark, p: [p[0], h + 0.25, p[1]], s: [5.6, 0.5, 5.6] });
         var rh = c.shape === 'tall' ? 6 : 4.5;
-        roofs.push({ g: 'cone', c: c.roof, p: [p[0], h + 0.5 + rh / 2, p[1]], s: [6.2, rh, 6.2], r: topsy ? [0, 0, (i % 2 ? 0.25 : -0.25)] : [0, 0, 0] });
-        if (c.snow) roofs.push({ g: 'cone', c: '#ffffff', p: [p[0], h + 0.5 + rh * 0.82, p[1]], s: [2.6, rh * 0.38, 2.6] });
+        if (fancy) troofs.push({ x: p[0], y: h + 0.5, z: p[1], rad: 2.5, h: rh, tilt: topsy ? (i % 2 ? 0.25 : -0.25) : 0 });
+        else {
+          roofs.push({ g: 'cone', c: c.roof, p: [p[0], h + 0.5 + rh / 2, p[1]], s: [6.2, rh, 6.2], r: topsy ? [0, 0, (i % 2 ? 0.25 : -0.25)] : [0, 0, 0] });
+          if (c.snow) caps.push({ g: 'cone', c: '#ffffff', p: [p[0], h + 0.5 + rh * 0.82, p[1]], s: [2.6, rh * 0.38, 2.6] });
+        }
         towers.push([p[0], p[1], h + rh]);
         flagGroups.push([p[0], h + 0.5 + rh, p[1]]);
         for (var w = 0; w < 2; w++) {
           var a = Math.atan2(-p[0], -p[1]) + (w - 0.5) * 0.7;
-          (glow ? lit : stone).push({ g: 'box', c: glow ? '#ffd76a' : '#2a2430', p: [p[0] + Math.sin(a) * 2.52, h * (0.5 + 0.2 * w), p[1] + Math.cos(a) * 2.52], s: [0.55, 1.0, 0.12], r: [0, a, 0] });
+          if (fancy) wins.push({ x: p[0] + Math.sin(a) * 2.56, y: h * (0.5 + 0.2 * w), z: p[1] + Math.cos(a) * 2.56, rot: a, s: 0.8 });
+          else (glow ? lit : stone).push({ g: 'box', c: glow ? '#ffd76a' : '#2a2430', p: [p[0] + Math.sin(a) * 2.52, h * (0.5 + 0.2 * w), p[1] + Math.cos(a) * 2.52], s: [0.55, 1.0, 0.12], r: [0, a, 0] });
         }
       });
       // The keep at the back.
@@ -104,17 +114,25 @@
       stone.push({ g: 'box', c: keepCol, p: [0, kh / 2, -16], s: [14, kh, 8] });
       merlons(-7, -12, 7, -12, kh);
       roofs.push({ g: 'cone4', c: shade(c.roof, 0.85), p: [0, kh + 3.4, -16], s: [17.5, 6.8, 11.5], r: [0, Math.PI / 4, 0] });
-      if (c.snow) roofs.push({ g: 'cone4', c: '#ffffff', p: [0, kh + 5.2, -16], s: [7, 2.6, 4.6], r: [0, Math.PI / 4, 0] });
+      if (c.snow) caps.push({ g: 'cone4', c: '#ffffff', p: [0, kh + 5.2, -16], s: [7, 2.6, 4.6], r: [0, Math.PI / 4, 0] });
+      stone.push({ g: 'box', c: dark, p: [0, 0.5, -16], s: [14.6, 1.0, 8.6] });
       flagGroups.push([0, kh + 6.8, -16]);
       // Big doors and windows on the keep.
-      stone.push({ g: 'box', c: '#6e4a2a', p: [0, 1.8, -11.95], s: [3, 3.6, 0.15] }, { g: 'cyl', c: '#6e4a2a', p: [0, 3.6, -11.95], s: [3, 0.15, 3], r: [Math.PI / 2, 0, 0] });
+      wood.push({ g: 'box', c: '#6e4a2a', p: [0, 1.8, -11.95], s: [3, 3.6, 0.15] }, { g: 'cyl', c: '#6e4a2a', p: [0, 3.6, -11.95], s: [3, 0.15, 3], r: [Math.PI / 2, 0, 0] });
       for (var wy = 0; wy < 2; wy++) for (var wx = -1; wx <= 1; wx += 2) {
-        (glow ? lit : stone).push({ g: 'box', c: glow ? '#ffd76a' : '#2a2430', p: [wx * 4.2, kh * (0.45 + wy * 0.25), -11.95], s: [0.9, 1.5, 0.12] });
+        if (fancy) wins.push({ x: wx * 4.2, y: kh * (0.45 + wy * 0.25), z: -11.9, rot: 0, s: 1.05 });
+        else (glow ? lit : stone).push({ g: 'box', c: glow ? '#ffd76a' : '#2a2430', p: [wx * 4.2, kh * (0.45 + wy * 0.25), -11.95], s: [0.9, 1.5, 0.12] });
       }
       var g = new THREE.Group();
-      g.add(kit.mesh(stone));
-      g.add(kit.mesh(roofs));
+      g.add(fancy ? CP.texturedMesh(stone, CP.surface(topsy ? 'MI_Plaster' : 'MI_UnevenBrick'), topsy ? 3 : 2) : kit.mesh(stone));
+      g.add(fancy ? CP.texturedMesh(roofs, CP.surface('MI_RoundTiles'), 1.8) : kit.mesh(roofs));
+      g.add(kit.mesh(wood));
+      if (caps.length) g.add(kit.mesh(caps));
       if (lit.length) g.add(kit.mesh(lit, 'glow'));
+      if (fancy) {
+        troofs.forEach(function (tr) { CP.addTowerRoof(g, tr, CP.roofTint(c)); });
+        wins.forEach(function (w) { CP.addWindow(g, w, glow, w.s); });
+      }
       // The gate passage: a dark tunnel through the front wall.
       var passage = new THREE.Mesh(new THREE.BoxGeometry(GATE_W - 0.1, GATE_H - 0.1, 8), new THREE.MeshBasicMaterial({ color: 0x120e0b, side: THREE.BackSide }));
       passage.position.set(0, (GATE_H - 0.1) / 2, HALF + 4);
@@ -122,17 +140,93 @@
       return { group: g, towers: towers, keep: { z: -12, y: kh * 0.62, w: 14, top: kh } };
     }
 
-    function dressing(r) {
-      var p = [];
+    // A timber house against the east wall: its front (door and window) faces the middle at x0,
+    // centred on zc, 4 m wide and as deep as the space to the wall.
+    function house(g, x0, zc, glow) {
+      var CP = K.castleParts, back = HALF - 0.8, d = back - x0;
+      function mod(name, x, z, rot) { var m = CP.piece(name, null, 'base'); m.position.set(x, 0, z); m.rotation.y = rot; g.add(m); return m; }
+      mod('Wall_Plaster_Door_Round', x0, zc - 1, -Math.PI / 2);
+      mod('Wall_Plaster_Window_Wide_Round', x0, zc + 1, -Math.PI / 2);
+      for (var k = 0; k < Math.round(d / 2); k++) {
+        mod(k % 2 ? 'Wall_Plaster_WoodGrid' : 'Wall_Plaster_Straight_Base', x0 + 1 + k * 2, zc - 2, 0);
+        mod(k % 2 ? 'Wall_Plaster_Straight_Base' : 'Wall_Plaster_WoodGrid', x0 + 1 + k * 2, zc + 2, Math.PI);
+      }
+      [-2, 2].forEach(function (dz) { mod('Corner_Exterior_Wood', x0, zc + dz, 0); });
+      var door = CP.piece('Door_1_Round', glow ? function (m) { return m.name === 'MI_WindowGlass' ? CP.glass() : m; } : null, 'base');
+      door.position.set(x0 - 0.06, 0, zc - 1); door.rotation.y = -Math.PI / 2; g.add(door);
+      var win = CP.piece('Window_Wide_Round1', glow ? function (m) { return m.name === 'MI_WindowGlass' ? CP.glass() : m; } : null);
+      win.position.set(x0 - 0.04, 1.75, zc + 1); win.rotation.y = -Math.PI / 2; g.add(win);
+      var roof = CP.piece('Roof_RoundTiles_4x4', null, 'base');
+      roof.position.set(x0 + d / 2, 2.95, zc);
+      roof.scale.set(d / 4, 1, 1);
+      g.add(roof);
+      // Fill the roof's ends (they're open in the kit).
+      var tri = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, 3.0)]);
+      var gable = new THREE.ExtrudeGeometry(tri, { depth: 0.2, bevelEnabled: false });
+      g.add(CP.texturedMesh([-2, 2].map(function (dz) { return { g: gable, c: '#efe6d6', p: [x0 + d / 2, 3.0, zc + dz - 0.1], uv: 'flat' }; }), CP.surface('MI_Plaster'), 3));
+      gable.dispose();
+      var ch = CP.piece('Prop_Chimney', null, 'base');
+      ch.position.set(x0 + d * 0.72, 4.0, zc + 1.1); g.add(ch);
+    }
+
+    // Courtyard life made of premade pieces: houses, a market, barrels and crates, a wagon,
+    // benches, lanterns, banners in the castle's colours and little gardens.
+    function dressPremade(r) {
+      var g = new THREE.Group(), CP = K.castleParts, c = stop.castle, glow = c.windows || stop.night;
+      function put(name, x, z, rot, s, y) {
+        var p = CP.piece(name, null, 'base');
+        p.position.set(x, y || 0, z); p.rotation.y = rot || 0;
+        if (s) p.scale.setScalar(s);
+        g.add(p);
+        return p;
+      }
+      house(g, 15.2, -7, glow);
+      house(g, 15.2, 5.5, glow);
+      // A market cart with apples and carrots, and a stall.
+      put('Stall_Cart_Empty', -9.2, -15.6, 0, 1.15);
+      put('FarmCrate_Apple', -9.9, -15.4, 0.1, 1.3, 1.05);
+      put('FarmCrate_Carrot', -8.5, -15.5, -0.1, 1.3, 1.05);
+      put('Stall_Empty', 9.6, -15.6, 0, 1.2);
+      put('Barrel_Apples', 11.2, -14.6, 0.4, 1.2);
+      // Barrels, crates and buckets by the gate.
+      put('Barrel', -16.6, 15.2, 0, 1.3); put('Barrel_Apples', -15.3, 16.1, 0.5, 1.3);
+      put('Crate_Wooden', -17.2, 13.6, 0.3, 1.3); put('Crate_Wooden', -17.2, 13.6, 0.9, 1.0, 1.15);
+      put('Bucket_Wooden_1', -14.7, 14.5, 0, 1.4);
+      put('Barrel', 16.6, 15.6, 0, 1.3); put('Crate_Wooden', 15.2, 16.4, 0.2, 1.3); put('Bag', 16.9, 14.0, 0.6, 1.3);
+      // A wagon, and benches either side of the keep door.
+      put('Prop_Wagon', -14.6, 8.0, 0.12, 1.0);
+      put('Bench', -5.4, -10.7, 0, 1.0); put('Bench', 5.4, -10.7, 0, 1.0);
+      // Lanterns on the keep and inside the gate, lit at night.
+      CP.addLantern(g, -2.6, 4.4, -11.9, 0, glow); CP.addLantern(g, 2.6, 4.4, -11.9, 0, glow);
+      CP.addLantern(g, -3.7, 4.6, HALF - 0.8, Math.PI, glow); CP.addLantern(g, 3.7, 4.6, HALF - 0.8, Math.PI, glow);
+      // Banners in the castle's colour on the keep and the side walls.
+      var wallTop = WALL_H - 0.4;
+      CP.addBanner(g, -5.9, 11, -11.88, 0, c.flag, 1.7); CP.addBanner(g, 5.9, 11, -11.88, 0, c.flag, 1.7, true);
+      [[-1, -12], [-1, 11], [1, -1.2], [1, 12]].forEach(function (b, i) {
+        CP.addBanner(g, b[0] * (HALF - 0.78), wallTop, b[1], b[0] < 0 ? Math.PI / 2 : -Math.PI / 2, c.flag, 1.3, i % 2);
+      });
+      // Little gardens in the corners (snow at Frostspire).
+      [[-13.8, -13.8], [13.8, -13.8], [-13.8, 13.8], [13.8, 13.8]].forEach(function (pt, i) {
+        if (c.snow) return;
+        put('Bush_Common_Flowers', pt[0] + r.range(-1, 1), pt[1] + r.range(-1, 1), r.range(0, 6), 1.1);
+        for (var f = 0; f < 3; f++) put(r.pick(['Flower_3_Group', 'Flower_4_Group']), pt[0] + r.range(-2.6, 2.6), pt[1] + r.range(-2.6, 2.6), r.range(0, 6), 0.5);
+      });
+      return g;
+    }
+
+    // plainProps: false when premade barrels and crates stand in (the dice still roll the same,
+    // so the castle folk look as they always did).
+    function dressing(r, plainProps) {
+      var p = [], props = [];
       // Barrels, crates, flower tubs and a well-worn bench along the walls.
       for (var i = 0; i < 9; i++) {
         var side = i % 3, along = r.range(-14, 12), x, z;
         if (side === 0) { x = -HALF + 2.2; z = along; } else if (side === 1) { x = HALF - 2.2; z = along; } else { x = r.range(-14, 14); z = -HALF + 2.2; }
         if (Math.abs(x) < 8 && z < -9) continue;          // not in front of the keep
         var kind = r.int(0, 2);
-        if (kind === 0) p.push({ g: 'cyl', c: '#9a6b40', p: [x, 0.6, z], s: [1.0, 1.2, 1.0] }, { g: 'torus', c: '#5a4632', p: [x, 0.85, z], s: [0.5, 0.5, 0.5], r: [Math.PI / 2, 0, 0] });
-        else if (kind === 1) p.push({ g: 'box', c: '#b08a5a', p: [x, 0.5, z], s: [1.1, 1.0, 1.1], r: [0, r.range(0, 1), 0] });
-        else p.push({ g: 'cyl', c: '#a8432f', p: [x, 0.4, z], s: [1.1, 0.8, 1.1] },
+        if (kind === 0) props.push({ g: 'cyl', c: '#9a6b40', p: [x, 0.6, z], s: [1.0, 1.2, 1.0] }, { g: 'torus', c: '#5a4632', p: [x, 0.85, z], s: [0.5, 0.5, 0.5], r: [Math.PI / 2, 0, 0] });
+        else if (kind === 1) props.push({ g: 'box', c: '#b08a5a', p: [x, 0.5, z], s: [1.1, 1.0, 1.1], r: [0, r.range(0, 1), 0] });
+        else props.push({ g: 'cyl', c: '#a8432f', p: [x, 0.4, z], s: [1.1, 0.8, 1.1] },
           { g: 'ball0', c: r.pick(['#ff6fa8', '#ffd34d', '#8a7aff', '#ffffff']), p: [x, 1.0, z], s: [1.0, 0.6, 1.0] });
       }
       // Grass and flowers in the corners.
@@ -141,7 +235,7 @@
         for (var f = 0; f < 6; f++) p.push({ g: 'ball0', c: r.pick(['#ff6fa8', '#ffd34d', '#ffffff', '#8a7aff']), p: [c[0] * 0.92 + r.range(-2.5, 2.5), 0.25, c[1] * 0.92 + r.range(-2.5, 2.5)], s: 0.3 });
       });
       if (stop.castle.snow) for (var s = 0; s < 10; s++) p.push({ g: 'ball', c: '#ffffff', p: [r.range(-17, 17), 0, r.range(-17, 17)], s: [r.range(1.5, 3), 0.5, r.range(1.5, 3)] });
-      return kit.mesh(p);
+      return kit.mesh(plainProps === false ? p : p.concat(props));
     }
 
     // args: { foes: saved won-over enemies, clue: K.CLUES key or null, final }
@@ -168,19 +262,31 @@
         world.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 5, map: kit.dot(), color: 0xfff6d8, transparent: true, depthWrite: false, fog: false })));
         world.add(kit.mesh([{ g: 'smooth', c: '#fff8dc', p: [-160, 260, -700], s: 60 }], 'glow'));
       }
-      world.add(new THREE.HemisphereLight(stop.night ? 0x8a9aff : 0xdff1ff, 0x6a6a5a, stop.night ? 0.75 : 1.3));
-      var sun = new THREE.DirectionalLight(stop.night ? 0xbfc8ff : 0xfff2dd, stop.night ? 0.8 : 2.0);
-      sun.position.set(-30, 60, 25);
-      world.add(sun);
+      var env = K.look.environment(renderer, land.sky[0], land.sky[1], land.ground);
+      ownTex.push(env);
+      scene.environment = env;
+      scene.environmentIntensity = stop.night ? 0.35 : 0.75;
+      world.add(new THREE.HemisphereLight(stop.night ? 0x8a9aff : 0xdff1ff, 0x857c68, stop.night ? 0.4 : 0.6));
+      sun = K.look.sun(stop.night ? 0xbfc8ff : 0xfff2dd, stop.night ? 0.9 : 2.4, HALF * 2 + 14);
+      K.look.aim(sun, new THREE.Vector3(-30, 60, 25).normalize(), new THREE.Vector3(0, 0, 0), 90);
+      world.add(sun, sun.target);
       if (stop.night || stop.castle.windows) {
         var warm = new THREE.PointLight(0xffc870, 1.6, 40, 1.2);
         warm.position.set(0, 6, 4);
         world.add(warm);
       }
-      var tex = cobbles(stop, r);
-      ownTex.push(tex);
-      var ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshLambertMaterial({ map: tex }));
+      var fancy = K.castleParts && K.castleParts.ready(), ground;
+      if (fancy) {               // flagstones from the village kit, in the road's colour
+        var fg = new THREE.PlaneGeometry(HALF * 2, HALF * 2), fuv = fg.attributes.uv;
+        for (var q = 0; q < fuv.count; q++) fuv.setXY(q, fuv.getX(q) * HALF, fuv.getY(q) * HALF);   // one repeat per 2 m
+        ground = new THREE.Mesh(fg, K.recolored(K.assetMaterial('MI_UnevenBrick'), { color: K.castleParts.mix(land.road, '#a39b8e', 0.45), contrast: 0.85 }));
+      } else {
+        var tex = cobbles(stop, r);
+        ownTex.push(tex);
+        ground = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+      }
       ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
       world.add(ground);
       // Outside the walls: fields to the horizon.
       var outside = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshLambertMaterial({ color: land.ground }));
@@ -188,7 +294,8 @@
       world.add(outside);
       var walls = buildWalls(stop.castle, r);
       world.add(walls.group);
-      world.add(dressing(r));
+      world.add(dressing(r, !fancy));
+      if (fancy) world.add(dressPremade(QQ.rng.create(QQ.rng.hash('dress:' + stop.id))));
       var flags = flagGroups.map(function (f, i) {
         var g = new THREE.Group();
         g.position.set(f[0], f[1], f[2]);
@@ -377,6 +484,8 @@
       camera.updateProjectionMatrix();
     }
 
-    return { scene: scene, camera: camera, enter: enter, takeOff: takeOff, clear: clear, phase: phase, update: update, resize: resize };
+    function setQuality(level) { if (sun) K.look.applyToSun(sun, level); }
+
+    return { scene: scene, camera: camera, enter: enter, takeOff: takeOff, clear: clear, phase: phase, update: update, resize: resize, setQuality: setQuality };
   };
 })(globalThis.QQ = globalThis.QQ || {});

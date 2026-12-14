@@ -31,6 +31,7 @@
   })();
 
   var renderer = null, travel = null, surface = null, hud = null, arrivalCard = null;
+  var quality = null;      // the graphics safety net (QQ.quality), for worlds that support levels
   var meter = QQ.noise.createMeter(2), judge = QQ.noise.createJudge(4), deadMic = QQ.noise.createDeadDetector(3);
   var lastFrame = performance.now(), sinceSave = 0, dirty = false, quietAccum = 0, saveWarned = false;
   var erasing = false, celebrating = 0;
@@ -364,8 +365,13 @@
   // ---------- main loop ----------
   function frame(now) {
     requestAnimationFrame(frame);
-    var dt = Math.min(QQ.voyage.MAX_DT, Math.max(0, (now - lastFrame) / 1000));
+    var rawDt = (now - lastFrame) / 1000;
+    var dt = Math.min(QQ.voyage.MAX_DT, Math.max(0, rawDt));
     lastFrame = now;
+    if (quality && renderer) {
+      var lowered = quality.sample(rawDt);
+      if (lowered) applyQuality();
+    }
     var t = now / 1000;
     var v = app.journey(), s = app.data.settings;
 
@@ -494,15 +500,19 @@
       fullscreen: toggleFullscreen
     });
     hud.setVisible(false);
-    try {
-      renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('scene'), antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      travel = W.createTravel(renderer);
-      surface = W.createSurface(renderer);
-      travel.setStop(app.journey().leg);
-    } catch (e) {
-      renderer = null;
-      ui.toast('3D graphics aren’t available in this browser. Try Chrome or Edge with hardware acceleration on.', 8000);
+    var prepared = null;
+    if (W.prepare) prepared = prepareWorld();     // the knight world loads its models first
+    else {
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('scene'), antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        travel = W.createTravel(renderer);
+        surface = W.createSurface(renderer);
+        travel.setStop(app.journey().leg);
+      } catch (e) {
+        renderer = null;
+        ui.toast('3D graphics aren’t available in this browser. Try Chrome or Edge with hardware acceleration on.', 8000);
+      }
     }
     resize();
     window.addEventListener('resize', resize);
@@ -521,9 +531,61 @@
     } else {
       ready = ui.setup.resume(app);
     }
-    ready.then(function () {
-      QQ.sfx.unlock();
+    ready.then(function () { QQ.sfx.unlock(); });    // straight after the Start click (Safari needs the click)
+    (prepared ? Promise.all([ready, prepared]) : ready).then(function () {
       enterCurrentPlace();
+    });
+  }
+
+  function applyQuality() {
+    W.applyQuality(quality.level, renderer, [travel, surface]);
+    resize();                      // a new pixel ratio takes effect on the next setSize
+  }
+
+  // Teacher settings: 'auto' | 'high' | 'standard'.
+  app.setGraphics = function (choice) {
+    app.data.settings.graphics = choice;
+    app.save(true);
+    if (quality && renderer) { quality.force(choice); applyQuality(); }
+  };
+  app.graphicsLevel = function () { return quality ? quality.level : null; };
+
+  // For a world with models to load: the 3D views are made (and `renderer` set) only once they're in.
+  // A note stays up while they load; after 30 s (a slow or broken network) the world goes ahead
+  // with its simpler, code-built scenery. #nomodels tries that straight away.
+  var MODEL_WAIT = 30000;
+  function prepareWorld() {
+    var note = null, timers = [];
+    function say(text) {
+      if (!note) { note = ui.el('div', { class: 'toast', role: 'status' }); ui.root().appendChild(note); }
+      note.textContent = text;
+    }
+    timers.push(setTimeout(function () { say(W.icon + ' Getting everything ready…'); }, 800));
+    timers.push(setTimeout(function () { say(W.icon + ' Still getting everything ready… (a slow network can take a little while)'); }, 8000));
+    return QQ.deadline(W.prepare(), flags.nomodels ? 0 : MODEL_WAIT).then(function (r) {
+      timers.forEach(clearTimeout);
+      if (note) note.remove();
+      if (!r.done) {
+        if (W.abandonPrepare) W.abandonPrepare();
+        ui.toast(W.icon + ' The detailed scenery didn’t arrive in time, so today it’s a simpler version. Reloading the page tries again.', 8000);
+      }
+      try {
+        var r = new THREE.WebGLRenderer({ canvas: document.getElementById('scene'), antialias: true, powerPreference: 'high-performance' });
+        r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        travel = W.createTravel(r);
+        surface = W.createSurface(r);
+        travel.setStop(app.journey().leg);
+        renderer = r;
+        if (W.applyQuality) {
+          var g = app.data.settings.graphics;
+          quality = QQ.quality.create({ forced: g === 'auto' ? null : g });
+          applyQuality();
+        }
+      } catch (e) {
+        renderer = null;
+        ui.toast('3D graphics aren’t available in this browser. Try Chrome or Edge with hardware acceleration on.', 8000);
+      }
+      resize();
     });
   }
 

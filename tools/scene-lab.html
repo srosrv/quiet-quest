@@ -23,6 +23,8 @@
 <script src="../js/scenarios/knight/road.js"></script>
 <script src="../js/scenarios/knight/world.js"></script>
 <script src="../js/scenarios/knight/kit.js"></script>
+<script src="../js/scenarios/knight/assets.js"></script>
+<script src="../js/scenarios/knight/look.js"></script>
 <script src="../js/scenarios/knight/rider.js"></script>
 <script src="../js/scenarios/knight/castle3d.js"></script>
 <script src="../js/scenarios/knight/country.js"></script>
@@ -43,6 +45,8 @@ document.body.appendChild(renderer.domElement);
 var stop = +(q.get('stop') || 0), sceneName = q.get('scene') || 'travel';
 var view, knight = q.get('world') === 'knight', K = QQ.knight;
 window.events = [];
+K.assets.root = '../';
+(knight ? K.assets.load() : Promise.resolve()).then(function () {
 if (knight && sceneName === 'travel') { view = K.createRide(renderer); view.setStop(stop); }
 else if (knight && sceneName === 'foes') {
   view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 200), foes: [], t0: performance.now() };
@@ -93,4 +97,6 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+window.view = view;
+});
 </script></body></html>
