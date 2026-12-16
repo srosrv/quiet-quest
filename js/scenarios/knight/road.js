@@ -20,6 +20,85 @@
     return (p - held) / (1 - HELD);
   };
 
+  // ---------- the ride ----------
+  // The road in metres. The knight gallops at GALLOP, so a leg's quiet time gives its length, and
+  // the castle stands still on its ground: it comes closer exactly as fast as the road goes by.
+  // Only far away (more than NEAR_ROAD metres to go, out where nothing shows the difference) is the
+  // distance squeezed, so even the castle at the end of a half-hour ride is in sight from the start.
+  K.GALLOP = 9;                      // metres a second
+  K.BACK = 2.4;                      // backing away, spooked
+  K.NEAR_ROAD = 220;
+  K.APPROACH = 24;                   // the last stretch, ridden once the leg is done: from here the bridge comes down
+  var GATE_AT = 13.2;                // where the knight reaches the gate, from the castle's middle
+  var SQUEEZE = 160;
+
+  // Metres of road left at progress p of a leg that takes legSeconds of quiet.
+  K.roadLeft = function (p, legSeconds) { return (1 - K.roadPosition(p)) * (1 - HELD) * legSeconds * K.GALLOP; };
+  // How far away the castle's middle is with that much road left.
+  K.castleAhead = function (left) {
+    var far = Math.max(0, left - K.NEAR_ROAD);
+    return GATE_AT + K.APPROACH + Math.min(left, K.NEAR_ROAD) + SQUEEZE * Math.log(1 + far / SQUEEZE);
+  };
+  // Metres left of the last stretch at a (0..1) of the ride up to the gate: slowing smoothly to a stop.
+  K.approachLeft = function (a) { a = clamp01(a); return K.APPROACH * (1 - a) * (1 - a); };
+
+  // Where the knight is on the road, as drawn. It follows the true progress but moves like a
+  // horse does: speeding up and slowing down, and only backing away at a walk.
+  K.newRoad = function (left) { return { left: left, speed: 0 }; };
+  // want: 'ride' | 'hold' | 'back'. Returns the metres moved (the ground moves by the same).
+  // jump: go straight to the true place (the leg's length was changed).
+  K.stepRoad = function (road, trueLeft, want, dt, jump) {
+    if (jump) { road.left = trueLeft; }
+    var v = 0;
+    if (want === 'ride') {
+      // Aim to run out of road just as the leg ends: a little faster when behind, slower when ahead.
+      v = K.GALLOP * (trueLeft < 1 ? 1 : Math.max(0.3, Math.min(1.35, road.left / trueLeft)));
+    } else if (want === 'back') v = -K.BACK;
+    road.speed += (v - road.speed) * Math.min(1, dt * 2.5);
+    if (want !== 'back' && road.speed < 0 && v === 0 && road.speed > -0.02) road.speed = 0;
+    var was = road.left;
+    road.left = Math.max(0, was - road.speed * dt);
+    return was - road.left;
+  };
+
+  // ---------- out of the castle ----------
+  // In by the front gate, out by the back one, on toward the next castle. A path through the
+  // courtyard from where the knight parks, round the fountain and past the keep.
+  K.BACK_GATE_X = -12.8;
+  var EXIT_CURVE = [[0, 9.5], [-1.5, 3.5], [K.BACK_GATE_X, 0], [K.BACK_GATE_X, -16]], EXIT_END = -27;
+  var exit = null;
+  // → function (k 0..1 of the way) → { x, z, heading (radians; 0 faces the back wall), length }
+  K.exitPath = function () {
+    if (exit) return exit;
+    var pts = [], total = 0, c = EXIT_CURVE;
+    function add(x, z) {
+      var last = pts[pts.length - 1];
+      if (last) total += Math.hypot(x - last.x, z - last.z);
+      pts.push({ x: x, z: z, at: total });
+    }
+    for (var i = 0; i <= 160; i++) {
+      var t = i / 160, u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t;
+      add(a * c[0][0] + b * c[1][0] + d * c[2][0] + e * c[3][0], a * c[0][1] + b * c[1][1] + d * c[2][1] + e * c[3][1]);
+    }
+    for (var z = EXIT_CURVE[3][1] - 0.5; z >= EXIT_END; z -= 0.5) add(K.BACK_GATE_X, z);
+    exit = function (k) {
+      var at = clamp01(k) * total, j = 1;
+      while (j < pts.length - 1 && pts[j].at < at) j++;
+      var p = pts[j - 1], q = pts[j], f = (at - p.at) / Math.max(1e-6, q.at - p.at);
+      var n0 = pts[Math.max(0, j - 4)], n1 = pts[Math.min(pts.length - 1, j + 4)];
+      return { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f, heading: Math.atan2(n0.x - n1.x, n0.z - n1.z) };
+    };
+    exit.metres = total;
+    return exit;
+  };
+  // How far along it (0..1) the knight is at second t: a moment to gather speed, then a canter.
+  K.exitAt = function (t, total) {
+    var from = 0.35, gather = 1.5, v = 1 / (total - from - gather / 2);
+    t -= from;
+    if (t <= 0) return 0;
+    return Math.min(1, t < gather ? v * t * t / (2 * gather) : v * (t - gather / 2));
+  };
+
   // Drifting back never goes below this: the start of the enemy the knight is facing, or the
   // end of the last enemy already won over.
   K.floorFor = function (p) {
@@ -174,11 +253,32 @@
 
   // ---------- castle arrivals ----------
   K.TIMELINES = {
-    entry: [['approach', 3.0], ['gate', 1.0]],                        // road: ride up, into the dark gateway
+    entry: [['approach', 4.8], ['gate', 1.0]],                        // road: ride up, into the dark gateway
     intro: [['clearing', 1.2], ['ridein', 3.0], ['hello', 2.0]],      // courtyard: out of the gateway, then the card
-    takeoff: [['rideout', 2.2], ['gate', 0.8]],                        // courtyard: back into the gateway
-    departure: [['clearing', 1.2], ['away', 3.0]]                     // road: out of the gate, castle behind
+    takeoff: [['rideout', 4.9], ['gate', 0.9]],                        // courtyard: past the keep and out by the back gate
+    departure: [['clearing', 1.2], ['away', 4.2]]                     // road: out of the back gate, castle behind
   };
   K.timeline = function (name, reduced) { return QQ.timeline.build(K.TIMELINES, name, reduced); };
   K.phaseAt = function (tl, t) { return QQ.timeline.phaseAt(tl, t); };
+
+  // ---------- how the horse covers the ground ----------
+  function ease(k) { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); }
+  // Where a hoof is at time p (0..1) of its stride: [along, up, toe-down]. `duty` is how much of
+  // the stride it's on the ground, where it moves straight back at an even pace.
+  K.hoofAt = function (p, duty) {
+    p = ((p % 1) + 1) % 1;
+    if (p < duty) return [0.5 - p / duty, 0, 0];
+    var q = (p - duty) / (1 - duty), e = q * q * (3 - 2 * q);
+    // It leaves the ground still moving back, and comes down already moving back with it.
+    var slope = (1 - duty) / duty, h1 = q * (1 - q) * (1 - q), h2 = -q * q * (1 - q);
+    return [-0.5 + e - slope * h1 - slope * h2, Math.pow(Math.sin(Math.PI * q), 1.2), Math.sin(Math.PI * Math.min(1, q * 1.35)) * (1 - q * 0.5)];
+  };
+  // How it moves at `speed` metres a second: when each leg starts its stride, how long the stride
+  // is, and how many strides a second that takes.
+  K.gaitAt = function (speed) {
+    var a = Math.abs(speed), trot = ease((a - 1.8) / 1.4), gallop = ease((a - 4.6) / 1.8), mix = function (w, t, g) { var x = w + (t - w) * trot; return x + (g - x) * gallop; };
+    var amp = Math.min(1, a / 0.8), stride = mix(0.8, 0.95, 1.15) * amp, duty = mix(0.62, 0.45, 0.32);
+    return { trot: trot, gallop: gallop, amp: amp, stride: stride, duty: duty, lift: mix(0.16, 0.26, 0.4) * amp,
+      starts: [mix(0.25, 0.5, 0.5), mix(0.75, 1, 0.62), 0, mix(0.5, 0.5, 0.12)], turns: a < 0.02 ? 0 : a * duty / Math.max(stride, 0.25) };
+  };
 })(globalThis.QQ = globalThis.QQ || {});

@@ -24,6 +24,7 @@
         track.appendChild(e);
       });
       track.appendChild(ship);
+      track.style.setProperty('--slot', (100 / n) + '%');      // each stop's label keeps to its own share
       var route = el('div', { class: 'route' }, track);
 
       var ic = el('span', { class: 'ic' }), label = el('div', { class: 'label' }), sub = el('div', { class: 'sub' });
@@ -53,9 +54,10 @@
       var foeFill = el('i'), foeHint = el('div', { class: 'hint' });
       var foe = el('div', { class: 'foe hidden' },
         el('div', { class: 'head' }, foeIc, el('div', null, foeName, foeWhat)),
-        el('div', { class: 'meter' }, el('span', { text: 'Mischief' }), el('div', { class: 'bar' }, foeFill)),
+        el('div', { class: 'left' }, el('span', { text: 'Mischief' }), el('div', { class: 'bar' }, foeFill)),
         foeHint);
-      var hud = el('div', { class: 'hud' }, route, engine, next, foe, toolbar, banner);
+      var deck = el('div', { class: 'deck' }, engine, el('div', { class: 'side' }, foe, next));
+      var hud = el('div', { class: 'hud' }, route, deck, toolbar, banner);
       root.appendChild(hud);
 
       var last = {};
@@ -64,10 +66,7 @@
       return {
         el: hud,
         setVisible: function (v) { hud.classList.toggle('hidden', !v); },
-        showTravel: function (v) {
-          engine.classList.toggle('hidden', !v);
-          next.classList.toggle('hidden', !v);
-        },
+        showTravel: function (v) { deck.classList.toggle('hidden', !v); },   // (the gauge's own class is rewritten with each status)
         // info: { status, relDb, relThreshold, fraction, leg, complete }
         update: function (info) {
           var st = STATUS[info.status] || STATUS.orbit;

@@ -1,19 +1,12 @@
 // Riding the road to the next castle. The knight stays near the origin facing -z; the
-// countryside scrolls with the horse's gait, and the castle's distance follows the class's
-// progress along the leg (like the planet in space).
+// countryside scrolls as the horse moves, and the castle stands still on it: how much road is
+// left follows the class's progress (see "the ride" in road.js).
 (function (QQ) {
   var K = QQ.knight = QQ.knight || {};
   var kit = K.kit;
 
-  var FAR = 700, NEAR = 70;                 // castle distance at the start and end of a leg
-  var GAIT = { quiet: 9, turbulence: 1.5, drifting: -2.4 };
+  var WANT = { quiet: 'ride', drifting: 'back' };       // anything else: hold
   var FOE_Z = -6.5, FOE_SCALE = 1.3;         // an enemy blocks the road this far ahead
-
-  // Evenly growing on screen (size ~ 1/distance), using the road position (still while facing an enemy).
-  K.castleDistance = function (fraction) {
-    var k = K.roadPosition(fraction);
-    return 1 / (1 / FAR + (1 / NEAR - 1 / FAR) * k);
-  };
 
   K.createRide = function (renderer) {
     var scene = new THREE.Scene();
@@ -31,6 +24,7 @@
 
     var stopIndex = -1, country = null, castle = null, leaving = null;
     var speed = 0, gateT = 0, departScroll = 0, scrolled = 0, lastD = null;
+    var road = null, roadFor = 0, rideUpFrom = null;       // where we are on the road (K.newRoad), and the leg length it's for
     var foe = null;            // { slot, obj, state: 'enter'|'block'|'react', t, z }
     var lastEnc = null, notes = [], noteTimer = 0, wide = 0;
 
@@ -68,6 +62,7 @@
       clearFoe();
       lastEnc = null;
       lastD = null;
+      road = null;
       wide = 0;
     }
 
@@ -75,11 +70,10 @@
     function depart(prevIndex) {
       clearLeaving();
       gateT = 0;
+      road = null;
       if (prevIndex === null || prevIndex === undefined) return;
       leaving = K.buildCastle(K.STOPS[prevIndex]);
-      leaving.setBridge(1);
-      leaving.group.rotation.y = Math.PI;        // its gate faces the way we're riding
-      scene.add(leaving.group);
+      scene.add(leaving.group);                  // we come out of its back gate, which faces the way we're riding
       departScroll = scrolled;
     }
 
@@ -140,54 +134,67 @@
     var END_ANGLE = Math.atan2(2.8, 7.8);       // where the riding camera sits, seen from above
     function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
-    // info: { status, fraction, approach (0..1 riding up to the gate), depart (0..1 riding away), gentle, encounter }
+    // info: { status, fraction, legSeconds, approach (0..1 riding up to the gate), depart (0..1 riding away), gentle, encounter }
     function update(dt, t, info) {
       if (!country) return;
       var status = info.status, approach = info.approach || 0, dep = info.depart;
+      K.build.clock.value = t;
       if (leaving && (dep === undefined || dep === null || dep >= 1)) clearLeaving();
 
-      // How far the castle is, and how fast the ground moves under the horse.
-      var D = K.castleDistance(info.fraction);
-      var gateD = castle.front + 1.4;
-      var target = info.encounter ? 0 : (GAIT[status] || 0);
-      if (foe && foe.state === 'react' && foe.t < 1.1) target = 0;     // a moment to see them won over
-      var dz;
+      // How much road is left, and how far the knight moves along it this frame. The ground and
+      // the castle move together: the castle never slides over the fields.
+      var legSeconds = info.legSeconds || 600, trueLeft = K.roadLeft(info.fraction, legSeconds), D, dz;
+      if (!road) { road = K.newRoad(trueLeft); roadFor = legSeconds; }
       if (approach > 0) {
-        D = kit.lerp(NEAR, gateD, info.gentle ? kit.ease(approach) : approach * (2 - approach));
+        if (rideUpFrom === null) rideUpFrom = road.left;       // any road still left (a few metres at most) is ridden too
+        var a0 = info.gentle ? kit.ease(approach) : approach;
+        D = K.castleAhead(0) - K.APPROACH + (K.APPROACH + rideUpFrom) / K.APPROACH * (info.gentle ? K.APPROACH * (1 - a0) : K.approachLeft(a0));
         if (approach >= 1) gateT += dt;
-        if (lastD === null) lastD = D;
-        dz = Math.max(0, lastD - D);              // the ground keeps pace with the castle coming closer
+        dz = lastD === null ? 0 : Math.max(0, lastD - D);
         speed = dt > 0 ? dz / dt : 0;
         if (approach >= 1) { speed = 3; dz = 0; }
       } else {
-        if (leaving) target = 7;
-        speed += (target - speed) * Math.min(1, dt * 2.5);
-        dz = speed * dt;
+        rideUpFrom = null;
+        var want = info.encounter ? 'hold' : WANT[status] || 'hold';
+        if (foe && foe.state === 'react' && foe.t < 2.1) want = 'hold';     // a moment to see them won over
+        if (leaving) {                             // out of the gate at a canter (the leg hasn't started yet)
+          road.speed += (7 - road.speed) * Math.min(1, dt * 2.5);
+          dz = road.speed * dt;
+        } else {
+          dz = K.stepRoad(road, trueLeft, want, dt, roadFor !== legSeconds);
+          roadFor = legSeconds;
+        }
+        speed = dt > 0 ? dz / dt : road.speed;
+        D = K.castleAhead(road.left);
       }
       lastD = D;
       scrolled += dz;
 
       castle.group.position.set(0, 0, -D);
+      // The castle we've left stays where it was on the road and falls behind us. (With reduced
+      // motion the camera doesn't circle, so start with the gate just behind it.)
+      if (leaving) leaving.group.position.set(-leaving.back.x, 0, leaving.back.front + 1.2 + (info.gentle ? 9 : 0) + (scrolled - departScroll));
       castle.setBridge(approach > 0 ? Math.min(1, approach / 0.55) : 0);
       castle.update(t);
       var keepClear = [{ z: -D, clear: castle.radius, roadEnd: -D + (castle.radius > 60 ? castle.radius : castle.bridgeEnd) }];
-      if (leaving) keepClear.push({ z: leaving.group.position.z, clear: leaving.radius });
+      if (leaving) keepClear.push({ x: leaving.group.position.x, z: leaving.group.position.z, clear: leaving.radius });
       country.update(dt, t, dz, keepClear);
 
       updateFoe(dt, t, info, dz);
+      K.sculptSome(4);                 // make whoever's next, a few milliseconds at a time
       var playing = !!(info.encounter && status === 'quiet');
       updateNotes(dt);
 
       // The knight rides into the dark gateway at the end of an arrival.
       var kz = -gateT * 3.2;
-      rider.group.position.set(0, 0, kz);
+      rider.group.position.set(0, Math.max(castle.deck(D + kz), leaving ? leaving.back.deck(leaving.group.position.z) : 0), kz);   // up onto a causeway or bridge
       rider.update(dt, t, { speed: approach >= 1 ? 3 : speed, lute: playing, nervous: status === 'turbulence' || (info.encounter && status === 'drifting') ? 1 : 0 });
 
       // Camera: behind and above the knight, gently swaying.
       camPos.set(2.8 + Math.sin(t * 0.21) * 0.35, 3.4 + Math.sin(t * 0.17) * 0.2, 7.8);
       look.set(-0.8, 1.7, -12);
       // Frame the knight and the enemy together while facing one, and for a moment after.
-      var wantWide = info.encounter || (foe && (foe.state !== 'react' || foe.t < 2.4)) ? 1 : 0;
+      var wantWide = info.encounter || (foe && (foe.state !== 'react' || foe.t < 3.0)) ? 1 : 0;
       wide += (wantWide - wide) * Math.min(1, dt * 1.6);
       if (wide > 0.001) {
         var w = kit.ease(wide);
@@ -201,9 +208,7 @@
         camPos.z += kz; look.z += kz;
       }
       if (leaving) {
-        // The old castle stays where it was on the road and falls behind us.
-        // (With reduced motion the camera doesn't circle, so start with the gate just behind it.)
-        leaving.group.position.set(0, 0, leaving.front + 1.2 + (info.gentle ? 9 : 0) + (scrolled - departScroll));
+        // (With reduced motion the camera doesn't circle, so it starts with the gate just behind it.)
         leaving.update(t);
         if (!info.gentle) {
           // Start in front of the knight looking back at the gate, then circle round behind,

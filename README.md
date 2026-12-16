@@ -125,9 +125,10 @@ sharing one global `QQ` object, so the page works from `file://`.
 - `js/core/worlds.js`: the world registry; each world supplies its words, scenes and hooks.
 - `js/scenarios/space/`: the space voyage (planets, creatures, ship, scenes).
 - `js/scenarios/knight/`: the Knight’s Quest (castles, road and troublemakers, the ride,
-  courtyards, clues, model kit, lighting and the quality levels).
+  courtyards, clues, model kit, lighting and the quality levels). `sculpt.js` turns soft lumps
+  of clay into jointed characters and `puppet.js` moves them (reaching, faces, springy bits).
 - `js/assets/knight-*.js`: the Knight’s Quest models (trees, plants, rocks, village and
-  castle pieces, props and the horse), packed as base64 glTF by
+  castle pieces, and props), packed as base64 glTF by
   `tools/build-knight-assets.py` so they load from `file://`. Only the knight world loads them.
 - `js/ui/`: setup, HUD, panels, celebrations.
 - `vendor/three.js`: three.js r187 converted from ES modules to a classic script by
@@ -149,10 +150,12 @@ preview scenes and creatures (add `&landing=1` to a surface scene to watch a lan
 setup with the simulator, `#demo&fast` for 15-second legs, and `&reduced` to try the
 reduced-motion landing. For the knight, add `world=knight` to the scene lab
 (`&scene=travel`, `&scene=surface&clue=kite`, or `&scene=foes` for the troublemaker line-up).
+`tools/ui-check.html?world=knight` opens every screen at nine window sizes and lists any text that
+spills out or overlaps (it never touches saved data).
 
 ## Credits
 
 - [three.js](https://threejs.org/) (MIT licence, see `vendor/three-LICENSE.txt`).
 - Knight’s Quest models by [Quaternius](https://quaternius.com/), released as CC0 (public
-  domain): Stylized Nature MegaKit, Medieval Village MegaKit, Fantasy Props MegaKit and
-  an animated horse. Recoloured and rearranged for this app.
+  domain): Stylized Nature MegaKit, Medieval Village MegaKit and Fantasy Props MegaKit.
+  Recoloured and rearranged for this app. The characters and animals are sculpted in code.

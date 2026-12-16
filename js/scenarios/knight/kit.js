@@ -42,6 +42,7 @@
     tmpQ.setFromEuler(tmpE.set(r[0], r[1], r[2]));
     return tmpM.compose(tmpP, tmpQ, tmpS);
   }
+  kit.partMatrix = partMatrix;
 
   // Small round bits (eyes, buttons, noses) don't need a fine sphere: under 22 cm they get a
   // 320-triangle one, under 6 cm an 80-triangle one. Nobody can tell, and it saves a lot.
@@ -54,6 +55,7 @@
     }
     return kit.geo(pt.g);
   }
+  kit.shapeFor = shapeFor;
 
   // Merges parts into one non-indexed geometry with per-vertex colours.
   kit.merge = function (parts) {
@@ -182,6 +184,7 @@
     if (!obj) return;
     obj.traverse(function (o) {
       if (o.isInstancedMesh) o.dispose();                    // frees its per-copy placement buffers
+      if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
       if (o.geometry && !o.isSprite && !o.geometry.userData.shared) o.geometry.dispose();   // sprites share one geometry
       var ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       ms.forEach(function (m) {
@@ -213,6 +216,50 @@
     dotTex.colorSpace = THREE.SRGBColorSpace;
     dotTex.userData.shared = true;
     return dotTex;
+  };
+
+  // An arrow-shaped wooden signboard with words on it, pointing along +x, `w` metres long.
+  kit.sign = function (words, w, colour) {
+    var h = w * 0.21, c = document.createElement('canvas');
+    c.width = 512; c.height = 112;
+    var x = c.getContext('2d');
+    x.fillStyle = colour || '#b98a55'; x.fillRect(0, 0, 512, 112);
+    x.strokeStyle = 'rgba(90,58,28,0.35)'; x.lineWidth = 3;
+    for (var n = 0; n < 5; n++) { x.beginPath(); x.moveTo(0, 12 + n * 23); x.bezierCurveTo(170, 4 + n * 24, 340, 22 + n * 22, 512, 12 + n * 23); x.stroke(); }
+    var size = 62;
+    do { x.font = '800 ' + size + 'px "Trebuchet MS", sans-serif'; size -= 3; } while (x.measureText(words).width > 430 && size > 20);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#3a2412';
+    x.fillText(words, 238, 60);
+    var tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    var l = w / 2, t = w * 0.13, v = function (a, b) { return new THREE.Vector2(a, b); };
+    var g = new THREE.ExtrudeGeometry(new THREE.Shape([v(l, 0), v(l - t, h / 2), v(-l, h / 2), v(-l, -h / 2), v(l - t, -h / 2)]), { depth: w * 0.026, bevelEnabled: false });
+    var uv = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal;
+    for (var q = 0; q < uv.count; q++) {                  // the words read the right way round on both faces
+      var u = (P.getX(q) + l) / w;
+      uv.setXY(q, N.getZ(q) < -0.5 ? 1 - u : u, (P.getY(q) + h / 2) / h);
+    }
+    g.translate(0, 0, -w * 0.013);
+    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  };
+
+  // Soap bubbles: clear in the middle, rainbow-tinted toward the rim, with a bright window reflection.
+  var bubbleMat = null;
+  kit.bubbleMat = function () {
+    if (bubbleMat) return bubbleMat;
+    bubbleMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP;\n#include <common>\nvoid main() { vec4 m = vec4(position, 1.0); vec3 n = normal;\n#ifdef USE_INSTANCING\n m = instanceMatrix * m; n = mat3(instanceMatrix) * n;\n#endif\n' +
+        'm = modelViewMatrix * m; vN = normalize(normalMatrix * n); vV = normalize(-m.xyz); vP = position; gl_Position = projectionMatrix * m; }',
+      fragmentShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vec3 n = normalize(vN); float rim = 1.0 - max(0.0, dot(n, vV));' +
+        'vec3 film = 0.62 + 0.38 * cos(6.2831 * (rim * 1.3 + vP.y * 0.5 + vec3(0.0, 0.33, 0.67)));' +
+        'float shine = smoothstep(0.93, 0.97, dot(n, normalize(vec3(-0.45, 0.6, 0.65)))) + 0.5 * smoothstep(0.96, 0.99, dot(n, normalize(vec3(0.5, -0.55, 0.65))));' +
+        'gl_FragColor = vec4(mix(film, vec3(1.0), min(1.0, shine)), min(0.95, 0.1 + 0.75 * pow(rim, 2.2) + shine)); }'
+    });
+    bubbleMat.userData.shared = true;
+    return bubbleMat;
   };
 
   // A small canvas sprite texture of a glyph (♪, z, ✦…), cached.

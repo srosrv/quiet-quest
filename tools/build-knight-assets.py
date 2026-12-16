@@ -8,11 +8,11 @@ shared by name), shrinks the textures with macOS `sips`, drops the maps the app 
 QQ.knightAssets.add('<pack>', '<base64 GLB>').
 
 The kits are Quaternius's Stylized Nature MegaKit, Medieval Village MegaKit and Fantasy Props
-MegaKit ([Standard], CC0) and his animated horse (CC0, via poly.pizza). They are not kept in the
-repo; download them, unzip each into its own folder, then run:
+MegaKit ([Standard], CC0). They are not kept in the repo; download them, unzip each into its own
+folder, then run:
 
   python3 tools/build-knight-assets.py --nature DIR/glTF --village DIR/glTF --props DIR/glTF \
-      --horse horse.glb --out js/assets
+      --out js/assets
 """
 import argparse
 import base64
@@ -62,7 +62,6 @@ PACKS = {
     ],
 }
 COLOUR_MAX, NORMAL_MAX = 1024, 512
-HORSE_ANIMS = None   # None = keep every animation
 
 COMP = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -286,7 +285,6 @@ def main():
     ap.add_argument("--nature", required=True)
     ap.add_argument("--village", required=True)
     ap.add_argument("--props", required=True)
-    ap.add_argument("--horse", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
@@ -304,9 +302,6 @@ def main():
             path, size = write_js(args.out, pack, b.glb())
             total += size
             print("%-8s %3d models %3d textures %7.2f MB  %s" % (pack, len(PACKS[pack]), len(b.j.get("textures", [])), size / 1e6, path))
-        path, size = write_js(args.out, "horse", open(args.horse, "rb").read())
-        total += size
-        print("%-8s %7.2f MB  %s" % ("horse", size / 1e6, path))
         print("total %.2f MB" % (total / 1e6))
     finally:
         shutil.rmtree(work)

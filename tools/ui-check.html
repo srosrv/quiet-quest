@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI check</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #222; color: #eee; }
+  #report { padding: 12px; white-space: pre-wrap; font-family: ui-monospace, monospace; }
+  iframe { border: 0; background: #000; display: block; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<!-- Dev tool: opens every screen of the real app at many window sizes, with the longest names and
+     messages there are, and lists text or panels that spill out, get cut off or sit on each other.
+     Run a local server and open tools/ui-check.html?world=knight (or world=space). In the console:
+     only('foe dragon', 800, 600) shows one screen at one size. Saved data isn't touched. -->
+<div id="report">Loading…</div>
+<iframe id="app"></iframe>
+<script>
+var q = new URLSearchParams(location.search), worldId = q.get('world') || 'knight';
+var SIZES = [[1920, 1080], [1366, 768], [1280, 720], [1280, 600], [1024, 768], [1024, 576], [800, 600], [640, 480], [390, 844]];
+var frame = document.getElementById('app'), report = document.getElementById('report');
+var KEY = 'quietquest.v1', w, d, QQ, W;
+
+function load() {
+  return new Promise(function (ok) {
+    frame.width = 1280; frame.height = 720;
+    frame.onload = function () { setTimeout(ok, 1500); };
+    frame.src = '../index.html#demo&nomodels';
+  });
+}
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var LONG = 'Maximiliana-Josephine';
+
+function hud(info, foe, banner, warn) {
+  var h = QQ.ui.hud.create(QQ.ui.root(), W, {});
+  h.update(Object.assign({ status: 'quiet', relDb: 5, relThreshold: 12, fraction: 0.42, leg: 0, complete: false }, info));
+  h.foe(foe || null);
+  if (banner) h.banner(banner, warn);
+  return h;
+}
+function longest(list) { return list.slice().sort(function (a, b) { return b.length - a.length; })[0]; }
+
+// The worst case of everything: each entry opens a screen in the app frame.
+function screens() {
+  var S = {}, K = QQ.knight, n = W.STOPS.length;
+  W.STOPS.forEach(function (s, i) { S['hud stop ' + i] = function () { hud({ leg: i }); }; });
+  Object.keys(W.words.status).forEach(function (st) { S['hud ' + st] = function () { hud({ status: st, leg: n - 1, simulated: true }); }; });
+  S['hud complete'] = function () { hud({ leg: n - 1, complete: true, fraction: 1 }); };
+  S['banner mic'] = function () { hud({ status: 'nomic' }, null, '🎤 The microphone hears nothing. Is it muted? Press T to check', true); };
+  S['banner paused'] = function () { hud({ status: 'orbit' }, null, W.words.pausedBanner); };
+  if (W.encounter) {
+    Object.keys(foesByKind()).forEach(function (id) {
+      var f = foesByKind()[id], enc = { slot: 0, meter: 0.7, foe: f };
+      S['foe ' + id] = function () { hud({ status: 'charm', leg: n - 1, simulated: true }, W.foePanel(enc), W.meetText(enc)); };
+      S['won ' + id] = function () { hud({ status: 'quiet' }, null, '🤝 ' + K.foeKind(f).winText(K.foeName({ seed: f.seed, name: LONG }))); };
+    });
+  }
+  if (W.sights) {
+    var texts = Object.keys(W.sights.SIGHTS).map(function (k) { return W.sights.SIGHTS[k].icon + ' ' + W.sights.SIGHTS[k].text; });
+    S['banner sight'] = function () { hud({}, null, longest(texts)); };
+  }
+  W.STOPS.forEach(function (s, i) {
+    S['arrival ' + i] = function () { var h = hud({ leg: i, fraction: 1, status: 'landed' }); h.showTravel(false); card(i); };
+  });
+  S['arrival hidden'] = function () { var h = hud({ leg: n - 1, fraction: 1 }); h.showTravel(false); card(n - 1); click('.arrival .ghost'); };
+  ['listening', 'crew', 'voyage'].forEach(function (t) { S['teacher ' + t] = function () { hud({}); QQ.ui.teacher.open(QQ.app, t); }; });
+  S['crew'] = function () { hud({}); QQ.ui.crew.open(QQ.app); click('.crew-btn'); };
+  S['collection'] = function () { hud({}); W.openCollection(QQ.app); };
+  S['rename'] = function () { hud({}); W.openCollection(QQ.app); click('.creature-card .btn'); };
+  S['confirm'] = function () { QQ.ui.confirm('Erase ALL Quiet Quest data on this computer (crew, stars, both worlds’ progress and discoveries, settings)? This can’t be undone, unless you saved a backup file.', 'Erase everything', true); };
+  S['setup welcome'] = function () { QQ.ui.setup.run(QQ.app, 'welcome', { cancelable: true }); };
+  S['setup level'] = function () { QQ.ui.setup.run(QQ.app, 'welcome', {}); click('.card .link'); };
+  S['setup minutes'] = function () { QQ.ui.setup.run(QQ.app, 'welcome', {}); click('.card .link'); click('.card .go'); };
+  S['welcome back'] = function () { QQ.ui.setup.resume(QQ.app); };
+  S['star'] = function () { QQ.ui.celebrate({ icon: '⭐', title: LONG + ' earned a star!', subtitle: 'Helping others stay quiet · 12 stars · 3 more to ' + longest(QQ.app.rankNames()), sound: 'none' }); };
+  S['rank'] = function () { QQ.ui.celebrate({ icon: '🌟', title: LONG + ' is now a ' + longest(QQ.app.rankNames()) + '!', subtitle: '⭐ 12 stars', big: true, sound: 'none' }); };
+  S['finale'] = function () { QQ.ui.celebrate({ icon: '🏆', title: W.words.finaleTitle, subtitle: W.words.finaleSub(W.STOPS[n - 1].name), big: true, sound: 'none' }); };
+  S['toast'] = function () { hud({}); QQ.ui.toast('Quiet Quest couldn’t read its saved data, so it started fresh. Have a backup? Press T, then “Load backup file”.', 60000); };
+  S['toast loading'] = function () { QQ.ui.toast(W.icon + ' Still getting everything ready… (a slow network can take a little while)', 60000); };
+  return S;
+}
+var byKind = null;
+function foesByKind() {
+  if (byKind) return byKind;
+  byKind = {};
+  for (var seed = 1; seed < 4000; seed++) {
+    var f = QQ.knight.foe(seed, seed % 8, 0), id = QQ.knight.foeKind(f).id;
+    if (!byKind[id] || QQ.knight.foeName(f).length > QQ.knight.foeName(byKind[id]).length) byKind[id] = f;
+  }
+  return byKind;
+}
+function card(leg) {
+  var v = { seed: 7, number: QQ.app.journey().number, leg: leg, progress: 1, arrived: true, complete: false };
+  QQ.ui.arrival.show(W.card(leg, W.discover(QQ.app.data, v, leg), leg === W.STOPS.length - 1, v));
+}
+function click(sel) { var b = d.querySelector(sel); if (b) b.click(); }
+
+function reset() { QQ.ui.root().innerHTML = ''; }
+
+// ---------- what's wrong on screen right now ----------
+function visible(e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && w.getComputedStyle(e).visibility !== 'hidden'; }
+function name(e) { return (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : e.tagName.toLowerCase()); }
+function path(e) { var p = []; for (var i = 0; e && e.id !== 'ui' && i < 3; i++, e = e.parentElement) p.unshift(name(e)); return p.join(' > '); }
+function textRects(node) { var r = d.createRange(); r.selectNodeContents(node); return Array.prototype.slice.call(r.getClientRects()).filter(function (x) { return x.width > 1; }); }
+function hits(a, b) { return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1; }
+// The nearest thing that scrolls or is drawn as a box: its text has to stay inside.
+function boxOf(e) {
+  for (; e && e.id !== 'ui'; e = e.parentElement) {
+    var s = w.getComputedStyle(e);
+    if (s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.boxShadow !== 'none' || parseFloat(s.borderTopWidth) > 0) return e;
+  }
+  return null;
+}
+function scrolls(e) { for (; e && e.id !== 'ui'; e = e.parentElement) { var o = w.getComputedStyle(e).overflowY; if (o === 'auto' || o === 'scroll') return e; } return null; }
+function problems() {
+  var out = [], vw = w.innerWidth, vh = w.innerHeight, root = QQ.ui.root();
+  var walker = d.createTreeWalker(root, 4), node, texts = [];
+  while ((node = walker.nextNode())) {
+    var e = node.parentElement;
+    if (!node.textContent.trim() || !visible(e) || e.closest('svg, option, .confetti, .burst') || (e.closest('details:not([open])') && !e.closest('summary'))) continue;
+    var box = boxOf(e), br = box && box.getBoundingClientRect(), sc = scrolls(e);
+    textRects(node).forEach(function (r) {
+      var label = path(e) + ' “' + node.textContent.trim().slice(0, 40) + '”';
+      if (r.left < -0.5 || r.right > vw + 0.5) out.push('off the side: ' + label + ' (' + Math.round(Math.max(-r.left, r.right - vw)) + 'px)');
+      if (!sc && (r.top < -0.5 || r.bottom > vh + 0.5)) out.push('off the top/bottom: ' + label);
+      if (br && (r.left < br.left + 1 || r.right > br.right - 1)) out.push('wider than its box: ' + label + ' (' + Math.round(Math.max(br.left - r.left, r.right - br.right)) + 'px)');
+      if (br && box !== sc && (r.top < br.top - 2 || r.bottom > br.bottom + 2)) out.push('taller than its box: ' + label);
+      texts.push({ r: r, node: node, label: label, e: e });
+    });
+  }
+  // Text on top of other text in the same panel.
+  ['.route', '.engine', '.nextstop', '.foe', '.arrival', '.card', '.celebrate'].forEach(function (sel) {
+    Array.prototype.forEach.call(d.querySelectorAll(sel), function (panel) {
+      var mine = texts.filter(function (t) { return panel.contains(t.e) && !t.e.closest('.ship, .arrival .row') && !(sel !== '.card' && t.e.closest('.card')); });
+      for (var i = 0; i < mine.length; i++) for (var j = i + 1; j < mine.length; j++)
+        if (mine[i].node !== mine[j].node && hits(shrink(mine[i].r), shrink(mine[j].r))) out.push('text on text: ' + mine[i].label + ' + ' + mine[j].label);
+    });
+  });
+  // Panels that sit on the scene must not cover each other.
+  var panels = [];
+  ['.route', '.engine', '.nextstop', '.foe', '.toolbar', '.banner', '.arrival'].forEach(function (sel) {
+    Array.prototype.forEach.call(d.querySelectorAll('#ui ' + sel), function (p) { if (visible(p) && !p.closest('.card')) panels.push(p); });
+  });
+  panels.forEach(function (p, i) {
+    var r = p.getBoundingClientRect();
+    if (r.left < -0.5 || r.right > vw + 0.5 || r.top < -0.5 || r.bottom > vh + 0.5) out.push('panel off screen: ' + name(p));
+    panels.slice(i + 1).forEach(function (o) { if (hits(r, o.getBoundingClientRect())) out.push('panels overlap: ' + name(p) + ' + ' + name(o)); });
+  });
+  Array.prototype.forEach.call(d.querySelectorAll('.card, .arrival'), function (c) { if (c.scrollWidth > c.clientWidth + 1) out.push('scrolls sideways: ' + name(c)); });
+  // Buttons must be reachable (or inside something that scrolls).
+  Array.prototype.forEach.call(d.querySelectorAll('#ui button'), function (b) {
+    var r = b.getBoundingClientRect();
+    if (visible(b) && !scrolls(b) && (r.right > vw + 1 || r.left < -1 || r.bottom > vh + 1 || r.top < -1)) out.push('button off screen: ' + path(b));
+  });
+  return out.filter(function (x, i) { return out.indexOf(x) === i; });
+}
+function shrink(r) { var k = r.height * 0.14; return { left: r.left, right: r.right, top: r.top + k, bottom: r.bottom - k }; }
+
+function size(wd, ht) { frame.width = wd; frame.height = ht; frame.style.width = wd + 'px'; frame.style.height = ht + 'px'; }
+window.only = function (id, wd, ht) {
+  if (wd) size(wd, ht);
+  reset(); screens()[id](); settle();
+  report.style.display = 'none';
+  frame.style.transform = 'scale(' + Math.min(1, innerWidth / frame.width, innerHeight / frame.height) + ')';
+  return problems();
+};
+// Entrance animations jump to their end, so positions are final.
+function settle() { d.getAnimations().forEach(function (a) { try { if (a.effect.getComputedTiming().iterations === Infinity) a.cancel(); else a.finish(); } catch (e) {} }); }
+window.run = function (sizes) {
+  var lines = [], bad = 0;
+  (sizes || SIZES).forEach(function (s) {
+    size(s[0], s[1]);
+    var S = screens();
+    Object.keys(S).forEach(function (id) {
+      reset(); S[id](); settle();
+      problems().forEach(function (p) { bad++; lines.push(s.join('×') + ' · ' + id + ' · ' + p); });
+    });
+  });
+  reset();
+  return { bad: bad, lines: lines };
+};
+
+(async function () {
+  // The framed app starts from an empty save and never writes one: what's saved here is only borrowed.
+  var mine = localStorage.getItem(KEY);
+  localStorage.setItem(KEY, JSON.stringify({ world: worldId }));
+  await load();
+  w = frame.contentWindow; d = w.document; QQ = w.QQ;
+  QQ.store.save = function () { return true; };
+  if (mine === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, mine);
+  W = QQ.app.world;
+  QQ.sfx.play = function () {};                                                      // nothing here should make a sound
+  ['Al', LONG, 'Bartholomew', 'Zoë', 'Wolfeschlegelstein', 'Mia Rose Anderson'].forEach(function (n, i) {
+    var s = QQ.crew.add(QQ.app.data, n);
+    for (var k = 0; s && k < i * 9; k++) QQ.crew.award(QQ.app.data, s.id, QQ.crew.REASONS[0], Date.now());
+  });
+  for (var i = 0; i < 70; i++) { var day = new Date(); day.setDate(day.getDate() - i); QQ.store.addQuietSeconds(QQ.app.data, day, (i * 977) % 5400); }
+  W.STOPS.forEach(function (_, leg) { W.discover(QQ.app.data, { seed: 7, number: QQ.app.journey().number, leg: leg, progress: 1, arrived: true, complete: false }, leg); });
+  (QQ.app.data.foes || []).slice(0, 2).forEach(function (f) { f.name = LONG; f.namedBy = QQ.app.data.crew[1].id; });
+  if (q.get('wait')) { report.textContent = 'Ready: run() or only(name, w, h)'; window.ready = true; return; }
+  var r = run();
+  report.textContent = worldId + ': ' + r.bad + ' problems\n' + r.lines.join('\n');
+  window.ready = true;
+})();
+</script>
+</body>
+</html>

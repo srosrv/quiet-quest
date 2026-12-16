@@ -162,7 +162,8 @@
   var ROCKS = ['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'];
   var PEBBLES = ['Pebble_Round_1', 'Pebble_Round_2', 'Pebble_Round_3', 'Pebble_Round_4', 'Pebble_Round_5', 'Pebble_Square_1', 'Pebble_Square_2', 'Pebble_Square_3'];
   // v: variants; s: size against the code-built model; leaves: leaf colour per variant (null: as made);
-  // run: copies side by side (a fence of several panels), turned to run along the road.
+  // run: copies side by side (a fence of several panels), turned to run along the road, `gap` apart;
+  // mix: each turned differently.
   function premade(name, snow) {
     switch (name) {
       case 'oak': return { v: COMMON, s: 0.85 };
@@ -174,6 +175,7 @@
       case 'rock': return { v: ROCKS, s: 0.6 };
       case 'flowers': return { v: ['Flower_3_Group', 'Flower_4_Group', 'Flower_3_Single', 'Flower_4_Single'], s: 0.45 };
       case 'fence': return { v: ['Prop_WoodenFence_Single'], s: 1.3, run: 3 };
+      case 'hedge': return { v: ['Bush_Common', 'Bush_Common_Flowers'], s: 0.85, run: 4, gap: 1.35, mix: true, leaves: ['#4a8a3e', null] };
     }
     return null;
   }
@@ -203,35 +205,6 @@
   }
 
   // ---------- scenery models ----------
-  // A friendly cow facing +z, origin on the ground (the courtyard's dancing cows use it too,
-  // with their own swinging legs and a party hat).
-  K.cowParts = function (hat, withLegs) {
-    var W = '#f8f6f2', B = '#2a2626', P = '#f4b4b4';
-    var parts = [
-      { g: 'ball', c: W, p: [0, 1.05, 0], s: [1.05, 0.9, 1.75] },
-      { g: 'ball0', c: B, p: [0.36, 1.12, 0.25], s: [0.42, 0.5, 0.62], r: [0.3, 0.4, 0] },
-      { g: 'ball0', c: B, p: [-0.34, 1.0, -0.35], s: [0.4, 0.5, 0.55], r: [0.2, 1.1, 0] },
-      { g: 'ball0', c: B, p: [0.08, 1.44, -0.42], s: [0.5, 0.2, 0.55] },
-      { g: 'ball0', c: P, p: [0, 0.62, -0.42], s: [0.34, 0.22, 0.34] },
-      { g: 'ball', c: W, p: [0, 1.36, 0.98], s: [0.6, 0.6, 0.62] },
-      { g: 'ball', c: P, p: [0, 1.2, 1.25], s: [0.5, 0.36, 0.36] },
-      { g: 'ball0', c: B, p: [0.09, 1.22, 1.42], s: 0.06 }, { g: 'ball0', c: B, p: [-0.09, 1.22, 1.42], s: 0.06 },
-      { g: 'ball0', c: '#1e1a26', p: [0.17, 1.47, 1.22], s: 0.1 }, { g: 'ball0', c: '#1e1a26', p: [-0.17, 1.47, 1.22], s: 0.1 },
-      { g: 'ball0', c: P, p: [0.36, 1.46, 0.95], s: [0.3, 0.1, 0.17], r: [0, 0, -0.3] },
-      { g: 'ball0', c: P, p: [-0.36, 1.46, 0.95], s: [0.3, 0.1, 0.17], r: [0, 0, 0.3] },
-      { g: 'cone', c: '#e8e2cf', p: [0.17, 1.7, 0.92], s: [0.09, 0.22, 0.09], r: [0, 0, -0.3] },
-      { g: 'cone', c: '#e8e2cf', p: [-0.17, 1.7, 0.92], s: [0.09, 0.22, 0.09], r: [0, 0, 0.3] },
-      { g: 'cyl6', c: W, p: [0, 1.0, -0.92], s: [0.06, 0.6, 0.06], r: [-0.3, 0, 0] },
-      { g: 'ball0', c: B, p: [0, 0.7, -1.0], s: 0.14 }
-    ];
-    if (withLegs) [[0.3, 0.55], [-0.3, 0.55], [0.3, -0.55], [-0.3, -0.55]].forEach(function (xz) {
-      parts.push({ g: 'cyl6', c: '#ece6dc', p: [xz[0], 0.33, xz[1]], s: [0.2, 0.62, 0.2] },
-        { g: 'cyl6', c: '#3a3030', p: [xz[0], 0.05, xz[1]], s: [0.22, 0.1, 0.22] });
-    });
-    if (hat) parts.push({ g: 'cone', c: hat, p: [0, 1.88, 1.0], s: [0.3, 0.4, 0.3] }, { g: 'ball0', c: '#ffffff', p: [0, 2.1, 1.0], s: 0.1 });
-    return parts;
-  };
-
   function model(name, land, night, snow) {
     var g = land.ground2;
     switch (name) {
@@ -264,69 +237,13 @@
         { g: 'ball', c: '#4c8a43', p: [0.9, 1.1, 0.3], s: [1.5, 1.3, 1.5] },
         { g: 'ball0', c: '#5a2a7a', p: [0.8, 1.4, -0.9], s: 0.3 }, { g: 'ball0', c: '#3a1a5a', p: [-0.7, 1.2, -0.8], s: 0.3 },
         { g: 'ball0', c: '#5a2a7a', p: [0.2, 1.6, 0.9], s: 0.3 }, { g: 'ball0', c: '#c43a5a', p: [-1, 0.9, 0.4], s: 0.3 }];
-      case 'candy': return [
-        { g: 'cyl6', c: '#ffffff', p: [0, 1.4, 0], s: [0.25, 2.8, 0.25] },
-        { g: 'smooth', c: '#ffffff', p: [0, 3.4, 0], s: [2.2, 2.2, 0.6] },
-        { g: 'torus', c: '#ffffff', p: [0, 3.4, 0.25], s: [1.4, 1.4, 1] }];
-      case 'sheep': return [
-        { g: 'ball', c: '#f6f4ee', p: [0, 0.75, 0], s: [0.95, 0.75, 1.25] },
-        { g: 'ball', c: '#ffffff', p: [0.25, 0.95, 0.2], s: 0.55 }, { g: 'ball', c: '#ffffff', p: [-0.25, 0.95, -0.2], s: 0.55 },
-        { g: 'ball', c: '#2e2a2a', p: [0, 0.85, -0.7], s: [0.38, 0.42, 0.45] },
-        { g: 'cyl6', c: '#2e2a2a', p: [0.25, 0.25, 0.35], s: [0.12, 0.5, 0.12] }, { g: 'cyl6', c: '#2e2a2a', p: [-0.25, 0.25, 0.35], s: [0.12, 0.5, 0.12] },
-        { g: 'cyl6', c: '#2e2a2a', p: [0.25, 0.25, -0.35], s: [0.12, 0.5, 0.12] }, { g: 'cyl6', c: '#2e2a2a', p: [-0.25, 0.25, -0.35], s: [0.12, 0.5, 0.12] }];
-      case 'cows': return K.cowParts(null, true);
       case 'flowers': return [
         { g: 'ball0', c: '#ff6fa8', p: [0, 0.25, 0], s: 0.28 }, { g: 'ball0', c: '#ffd34d', p: [0.5, 0.2, 0.3], s: 0.24 },
         { g: 'ball0', c: '#ffffff', p: [-0.4, 0.22, 0.4], s: 0.24 }, { g: 'ball0', c: '#8a7aff', p: [0.2, 0.2, -0.5], s: 0.24 },
         { g: 'ball0', c: g, p: [0, 0.05, 0], s: [1.4, 0.1, 1.4] }];
-      case 'hay': return [
-        { g: 'cyl', c: '#e6c35a', p: [0, 0.75, 0], s: [1.5, 1.6, 1.5], r: [0, 0, Math.PI / 2] },
-        { g: 'disc', c: '#c9a443', p: [0.81, 0.75, 0], s: [1.3, 1, 1.3], r: [0, 0, Math.PI / 2] },
-        { g: 'disc', c: '#c9a443', p: [-0.81, 0.75, 0], s: [1.3, 1, 1.3], r: [0, 0, Math.PI / 2] }];
       case 'fence': return [
         { g: 'box', c: '#8a6a48', p: [-1.5, 0.5, 0], s: [0.18, 1.0, 0.18] }, { g: 'box', c: '#8a6a48', p: [1.5, 0.5, 0], s: [0.18, 1.0, 0.18] },
         { g: 'box', c: '#a07c56', p: [0, 0.75, 0], s: [3.1, 0.12, 0.08] }, { g: 'box', c: '#a07c56', p: [0, 0.4, 0], s: [3.1, 0.12, 0.08] }];
-      case 'hedge': return [                // a row of overlapping bushes, faceted like the trees
-        { g: 'box', c: '#356b31', p: [0, 0.4, 0], s: [2.9, 0.8, 0.7] },
-        { g: 'ball0', c: '#3f7a3a', p: [-1.15, 0.72, 0], s: [1.0, 1.15, 1.0], r: [0.3, 0.5, 0] },
-        { g: 'ball0', c: '#4a8a42', p: [-0.55, 0.8, 0.05], s: [1.05, 1.3, 1.0], r: [0.1, 1.2, 0.2] },
-        { g: 'ball0', c: '#3f7a3a', p: [0.05, 0.76, -0.04], s: [1.1, 1.2, 1.05], r: [0.4, 0.2, 0.1] },
-        { g: 'ball0', c: '#4a8a42', p: [0.65, 0.82, 0.02], s: [1.0, 1.3, 1.0], r: [0.2, 0.9, 0.3] },
-        { g: 'ball0', c: '#3f7a3a', p: [1.2, 0.7, 0], s: [0.95, 1.1, 0.95], r: [0.5, 0.4, 0] },
-        { g: 'ball0', c: '#5c9c4e', p: [-0.8, 1.22, 0], s: [0.6, 0.5, 0.6] },
-        { g: 'ball0', c: '#5c9c4e', p: [0.35, 1.28, 0], s: [0.62, 0.5, 0.62] },
-        { g: 'ball0', c: '#5a2a7a', p: [0.6, 0.95, -0.5], s: 0.18 }, { g: 'ball0', c: '#5a2a7a', p: [-0.8, 0.7, -0.48], s: 0.18 },
-        { g: 'ball0', c: '#c43a5a', p: [0.1, 1.15, -0.45], s: 0.18 }, { g: 'ball0', c: '#c43a5a', p: [-0.3, 0.55, 0.5], s: 0.18 }];
-      case 'pond': return [
-        { g: 'cyl', c: night ? '#3a4a8a' : '#5aaee0', p: [0, 0.03, 0], s: [7, 0.06, 4.5] },
-        { g: 'cyl6', c: '#6a9a4a', p: [3.4, 0.6, 0.8], s: [0.1, 1.2, 0.1] }, { g: 'cyl6', c: '#6a9a4a', p: [3.1, 0.5, 1.3], s: [0.1, 1.0, 0.1] },
-        { g: 'cyl6', c: '#6a9a4a', p: [-3.2, 0.6, -0.9], s: [0.1, 1.2, 0.1] }, { g: 'cyl6', c: '#8a6a3a', p: [-3.2, 1.2, -0.9], s: [0.18, 0.35, 0.18] },
-        { g: 'ball0', c: '#ffd34d', p: [0.8, 0.25, 0.4], s: [0.45, 0.35, 0.6] }, { g: 'ball0', c: '#ffd34d', p: [0.8, 0.5, 0.1], s: 0.25 },
-        { g: 'cone', c: '#ff8a3d', p: [0.8, 0.5, -0.12], s: [0.1, 0.18, 0.1], r: [-Math.PI / 2, 0, 0] },
-        { g: 'disc', c: '#4f9a3f', p: [-1.2, 0.08, 1.0], s: [1.0, 1, 1.0] }];
-      case 'reeds': return [
-        { g: 'cyl6', c: '#6a9a4a', p: [0, 0.7, 0], s: [0.1, 1.4, 0.1] }, { g: 'cyl6', c: '#7aaa52', p: [0.3, 0.6, 0.2], s: [0.1, 1.2, 0.1] },
-        { g: 'cyl6', c: '#6a9a4a', p: [-0.25, 0.65, 0.1], s: [0.1, 1.3, 0.1] }, { g: 'cyl6', c: '#8a6a3a', p: [0, 1.4, 0], s: [0.18, 0.4, 0.18] }];
-      case 'snowman': return [
-        { g: 'smooth', c: '#ffffff', p: [0, 0.6, 0], s: 1.3 }, { g: 'smooth', c: '#ffffff', p: [0, 1.5, 0], s: 0.95 },
-        { g: 'smooth', c: '#ffffff', p: [0, 2.2, 0], s: 0.65 },
-        { g: 'cone', c: '#ff8a3d', p: [0, 2.2, -0.42], s: [0.12, 0.4, 0.12], r: [-Math.PI / 2, 0, 0] },
-        { g: 'ball0', c: '#2a2230', p: [0.12, 2.32, -0.28], s: 0.08 }, { g: 'ball0', c: '#2a2230', p: [-0.12, 2.32, -0.28], s: 0.08 },
-        { g: 'cyl', c: '#2a2230', p: [0, 2.62, 0], s: [0.55, 0.12, 0.55] }, { g: 'cyl', c: '#2a2230', p: [0, 2.85, 0], s: [0.38, 0.45, 0.38] },
-        { g: 'box', c: '#e8455a', p: [0, 1.88, 0], s: [0.75, 0.14, 0.75] }];
-      case 'lamppost': return [
-        { g: 'cyl6', c: '#4a3a2a', p: [0, 1.1, 0], s: [0.14, 2.2, 0.14] }, { g: 'box', c: '#4a3a2a', p: [0, 2.3, 0], s: [0.5, 0.12, 0.5] }];
-      case 'lamp': return [{ g: 'ball', c: '#ffcf6a', p: [0, 2.6, 0], s: [0.4, 0.5, 0.4] }];
-      case 'pumpkins': return [
-        { g: 'ball', c: '#f28a2a', p: [0, 0.4, 0], s: [1.0, 0.75, 1.0] }, { g: 'cyl6', c: '#4f7a2a', p: [0, 0.85, 0], s: [0.1, 0.25, 0.1] },
-        { g: 'ball', c: '#e87a1f', p: [0.9, 0.3, 0.5], s: [0.7, 0.55, 0.7] }];
-      case 'mushrooms': return [
-        { g: 'cyl6', c: '#f2ead8', p: [0, 0.35, 0], s: [0.25, 0.7, 0.25] }, { g: 'smooth', c: night ? '#b9a6ff' : '#e8455a', p: [0, 0.75, 0], s: [0.9, 0.45, 0.9] },
-        { g: 'cyl6', c: '#f2ead8', p: [0.6, 0.25, 0.3], s: [0.18, 0.5, 0.18] }, { g: 'smooth', c: night ? '#8af2d4' : '#ffffff', p: [0.6, 0.52, 0.3], s: [0.6, 0.3, 0.6] }];
-      case 'balloon': return [
-        { g: 'smooth', c: '#ffffff', p: [0, 0, 0], s: [1.1, 1.3, 1.1] }, { g: 'cone', c: '#ffffff', p: [0, -0.72, 0], s: [0.2, 0.2, 0.2], r: [Math.PI, 0, 0] },
-        { g: 'cyl6', c: '#e8e2d8', p: [0, -1.8, 0], s: [0.03, 2, 0.03] }];
-      case 'windmill': return null;
     }
     return null;
   }
@@ -339,12 +256,12 @@
     if (land.trees === 'bramble') p.push(['oak', 14, 14, 75, 0.9, 1.4]);
     if (land.trees === 'willow') p.push(['oak', 26, 14, 75, 0.9, 1.3]);
     land.props.forEach(function (name) {
-      if (name === 'sheep') p.push(['sheep', 16, 6, 45, 0.9, 1.15]);
+      if (name === 'sheep') p.push(['sheep', 16, 7, 45, 0.9, 1.15]);
       else if (name === 'cows') p.push(['cows', 9, 7, 45, 0.9, 1.1]);
       else if (name === 'flowers') p.push(['flowers', 50, 3.4, 30, 0.8, 1.3]);
       else if (name === 'hay') p.push(['hay', 18, 7, 50, 0.9, 1.2]);
       else if (name === 'fence') p.push(['fence', 60, 3.6, 3.6, 1, 1]);
-      else if (name === 'hedge') p.push(['hedge', 60, 3.7, 3.7, 1, 1]);
+      else if (name === 'hedge') p.push(['hedge', 40, 4.6, 4.6, 1, 1]);
       else if (name === 'pond' || name === 'ducks') p.push(['pond', 5, 12, 13.5, 0.9, 1.3]);      // on the flat beside the road
       else if (name === 'reeds') p.push(['reeds', 30, 4, 30, 0.9, 1.4]);
       else if (name === 'snowman') p.push(['snowman', 8, 6, 30, 0.9, 1.2]);
@@ -359,24 +276,6 @@
     if (!snow && land.trees !== 'candy') p.push(['bush', 26, 5, 60, 0.8, 1.4]);
     p.push(['rock', 10, 9, 70, 0.5, 1.1]);
     return p;
-  }
-
-  function buildWindmill(r) {
-    var g = new THREE.Group();
-    g.add(kit.mesh([
-      { g: 'cyl6', c: '#efe4cf', p: [0, 3.5, 0], s: [3, 7, 3] },
-      { g: 'cone6', c: '#a8432f', p: [0, 8.0, 0], s: [3.6, 2.2, 3.6] },
-      { g: 'box', c: '#7a5232', p: [0, 1.0, -1.45], s: [0.9, 1.6, 0.1] }]));
-    var blades = new THREE.Group();
-    blades.position.set(0, 6.4, -1.7);
-    blades.add(kit.mesh([0, 1, 2, 3].map(function (i) {
-      var a = i * Math.PI / 2;
-      return { g: 'box', c: '#f6f0e2', p: [Math.sin(a) * 2.2, Math.cos(a) * 2.2, 0], s: [0.8, 4.2, 0.08], r: [0, 0, -a] };
-    }).concat([{ g: 'cyl', c: '#5a3e26', p: [0, 0, 0.1], s: [0.5, 0.3, 0.5], r: [Math.PI / 2, 0, 0] }])));
-    g.add(blades);
-    g.userData.blades = blades;
-    g.userData.speed = r.range(0.4, 0.8);
-    return g;
   }
 
   // stop: a K.STOPS entry. Returns { group, update(dt, t, dz, castle), dispose }.
@@ -394,8 +293,8 @@
       var a = (h / 46) * Math.PI * 2 + r.range(-0.05, 0.05), dist = r.range(950, 1150), hh = r.range(60, 170);
       var hc = new THREE.Color(land.ground2).multiplyScalar(r.range(0.75, 1.0));
       if (night) hc.multiplyScalar(0.7);
+      if (snow) hc.lerp(new THREE.Color('#9dbad2'), 0.55);        // shaded blue, so white hills show against a white sky
       hills.push({ g: HILL, c: hc.getStyle(), p: [Math.sin(a) * dist, -hh * 0.35, -Math.cos(a) * dist], s: [r.range(220, 380), hh, r.range(160, 260)] });
-      if (snow && r.chance(0.7)) hills.push({ g: HILL, c: '#ffffff', p: [Math.sin(a) * dist, hh * 0.38, -Math.cos(a) * dist], s: [r.range(70, 120), hh * 0.25, 70] });
     }
     var hillMesh = kit.mesh(hills, 'smooth');
     hillMesh.castShadow = hillMesh.receiveShadow = false;      // far beyond where shadows are drawn
@@ -410,7 +309,9 @@
       var sg = new THREE.BufferGeometry();
       sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
       group.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 6, map: kit.dot(), color: 0xfff6d8, transparent: true, depthWrite: false, fog: false })));
-      group.add(kit.mesh([{ g: 'smooth', c: '#fff8dc', p: [-260, 420, -1200], s: 90 }], 'glow'));
+      var moon = new THREE.Mesh(kit.geo('smooth'), new THREE.MeshBasicMaterial({ color: '#fff8dc', fog: false }));
+      moon.position.set(-260, 420, -1200); moon.scale.setScalar(90);
+      group.add(moon);
     } else {
       var ctex = cloudTex();
       for (var cl = 0; cl < 9; cl++) {
@@ -447,13 +348,14 @@
     // Scenery: instanced models recycled from back to front as they pass the camera.
     var scatter = new THREE.Group();
     group.add(scatter);
-    var items = [], meshes = [], specials = [];
-    var balloonCols = ['#ff7ac8', '#7affd4', '#ffd34d', '#8a7aff', '#ff8a6a'], candyCols = ['#ff9ad5', '#9ae6ff', '#fff09a', '#b9a6ff', '#a6ffcf'];
+    var items = [], meshes = [], specials = [], beasts = [];
+    var balloonCols = ['#ff7ac8', '#7affd4', '#ffd34d', '#8a7aff', '#ff8a6a'];
     function placeItem(it, z) {
       var side = r.chance(0.5) ? 1 : -1;
       it.x = side * r.range(it.x0, it.x1);
       it.lz = z;
       it.rot = it.edge ? 0 : r.range(0, Math.PI * 2);
+      if (it.facing) it.rot = (it.x > 0 ? -1 : 1) * (0.55 + it.rot * 0.1);      // turned to the road, and to whoever's coming along it
       it.s = r.range(it.s0, it.s1);
       it.y = it.float ? r.range(5, 11) : 0;
     }
@@ -470,14 +372,38 @@
     banded.forEach(function (pl) {
       var name = pl[0], count = pl[1], shadow = pl[6];
       var edge = name === 'fence' || name === 'hedge' || name === 'lamppost';
-      if (name === 'windmill') {
+      if (name === 'windmill' || name === 'pond') {
         for (var w = 0; w < count; w++) {
-          var wm = buildWindmill(r);
-          var it = { obj: wm, x0: pl[2], x1: pl[3], s0: 1, s1: 1 };
-          placeItem(it, Z_BACK - (w + 0.5) * SPAN / count);
-          scatter.add(wm);
+          var wm = K.scenery[name](r, night);
+          var it = { obj: wm.group, live: wm, x0: pl[2], x1: pl[3], s0: pl[4], s1: pl[5], facing: name === 'windmill', rim: name === 'pond' ? 3.5 : 0 };      // ponds are 7 m across: they settle into the lowest ground under them
+          placeItem(it, Z_BACK - (w + r.range(0.2, 0.8)) * SPAN / count);
+          scatter.add(wm.group);
           items.push(it); specials.push(it);
         }
+        return;
+      }
+      if (name === 'sheep' || name === 'cows') {
+        if (shadow) {                  // near the road they're alive: grazing, chewing, looking up as the knight goes by
+          for (var al = 0; al < count; al++) {
+            var beast = K.buildGrazer(name, r), ait = { obj: beast.group, beast: beast, x0: pl[2], x1: pl[3] - 8, s0: pl[4], s1: pl[5] };
+            placeItem(ait, Z_BACK - (al + r.next()) * SPAN / count);
+            scatter.add(beast.group);
+            items.push(ait); beasts.push(ait);
+          }
+          return;
+        }
+        [true, false].forEach(function (down, di) {
+          var n = Math.ceil((count - di) / 2);
+          if (n < 1) return;
+          var fm = new THREE.InstancedMesh(K.frozenGrazer(name, down), K.clay(), n);
+          fm.frustumCulled = false; fm.receiveShadow = true;
+          scatter.add(fm); meshes.push(fm);
+          for (var fi = 0; fi < n; fi++) {
+            var fit = { im: fm, i: fi, x0: pl[2], x1: pl[3], s0: pl[4], s1: pl[5], rise: 0.18 };
+            placeItem(fit, r.range(Z_BACK - SPAN, Z_BACK));
+            items.push(fit);
+          }
+        });
         return;
       }
       var spec = premade(name, snow);
@@ -493,7 +419,7 @@
           return inst;
         });
         for (var pi = 0; pi < count; pi++) {
-          var pit = { set: set, vi: pi % V, idx: Math.floor(pi / V), run: run, base: spec.s, i: pi,
+          var pit = { set: set, vi: pi % V, idx: Math.floor(pi / V), run: run, gap: spec.gap || 2.05, mix: spec.mix, base: spec.s, i: pi,
             x0: pl[2], x1: pl[3], s0: pl[4], s1: pl[5], edge: edge };
           placeItem(pit, edge ? Z_BACK - (pi / count) * SPAN : r.range(Z_BACK - SPAN, Z_BACK));
           if (edge) pit.x = (pi % 2 ? 1 : -1) * pl[2];
@@ -501,20 +427,28 @@
         }
         return;
       }
-      var parts = model(name, land, night, snow);
-      if (!parts) return;                 // premade-only scenery (bushes, rocks) when the kits aren't loaded
-      var im = kit.instanced(parts, count);
-      im.castShadow = shadow;
-      var lamp = name === 'lamppost' ? kit.instanced(model('lamp', land, night, snow), count, 'glow') : null;
-      if (name === 'balloon' || name === 'candy') {
-        var cols = name === 'balloon' ? balloonCols : candyCols, cc = new THREE.Color();
-        for (var ci = 0; ci < count; ci++) im.setColorAt(ci, cc.set(cols[ci % cols.length]));
+      var kinds = K.scenery.variants[name] || 1, ims = [], clay = K.scenery.sculpted(name);
+      for (var kd = 0; kd < kinds; kd++) {
+        var per = Math.ceil((count - kd) / kinds), im = null;
+        if (per < 1) continue;
+        if (clay) { im = new THREE.InstancedMesh(clay, K.clay(), per); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.receiveShadow = true; }
+        else {
+          var parts = K.scenery.parts(name, night, kd) || model(name, land, night, snow);
+          if (!parts) return;             // premade-only scenery (bushes, rocks) when the kits aren't loaded
+          im = kit.instanced(parts, per);
+        }
+        im.castShadow = shadow;
+        ims.push(im); scatter.add(im); meshes.push(im);
       }
-      scatter.add(im); meshes.push(im);
+      var lamp = name === 'lamppost' ? kit.instanced(K.scenery.parts('lamp'), count, 'glow') : null;
+      if (name === 'balloon') {
+        var cc = new THREE.Color();
+        for (var ci = 0; ci < count; ci++) ims[0].setColorAt(ci, cc.set(balloonCols[ci % balloonCols.length]));
+      }
       if (lamp) { scatter.add(lamp); meshes.push(lamp); }
       for (var i = 0; i < count; i++) {
-        var it2 = { im: im, lamp: lamp, i: i, x0: pl[2], x1: pl[3], s0: pl[4], s1: pl[5], edge: edge, float: name === 'balloon', bob: r.range(0, 6),
-          rim: name === 'pond' ? 3.5 : 0 };        // ponds are 7 m across: they settle into the lowest ground under them
+        var it2 = { im: ims[i % kinds], lamp: lamp, i: Math.floor(i / kinds), x0: pl[2], x1: pl[3], s0: pl[4], s1: pl[5], edge: edge, along: name === 'hedge', inward: name === 'lamppost',
+          facing: name === 'snowman' || name === 'candy', float: name === 'balloon', bob: r.range(0, 6), rise: clay ? 0.12 : 0 };
         placeItem(it2, edge ? Z_BACK - (i / count) * SPAN : r.range(Z_BACK - SPAN, Z_BACK));
         if (edge) it2.x = (i % 2 ? 1 : -1) * pl[2];
         items.push(it2);
@@ -579,12 +513,12 @@
     // Nothing grows inside a castle's moat or lake.
     function inCastle(x, wz, castles) {
       if (!castles) return false;
-      for (var i = 0; i < castles.length; i++) if (Math.hypot(x, wz - castles[i].z) < castles[i].clear + 3) return true;
+      for (var i = 0; i < castles.length; i++) if (Math.hypot(x - (castles[i].x || 0), wz - castles[i].z) < castles[i].clear + 3) return true;
       return false;
     }
     function writeItem(it, castles) {
       var wz = it.lz + offset, hide = inCastle(it.x, wz, castles);
-      var y = groundHeight(it.x, it.lz, wz, castles) - (it.edge ? 0 : 0.2);     // a little into slopes
+      var y = groundHeight(it.x, it.lz, wz, castles) - (it.edge || it.beast ? 0 : 0.2) + (it.rise || 0);     // a little into slopes
       if (it.rim) {             // water sits on the lowest ground under its rim, not sunk into it
         var rr = it.rim * it.s;
         y = groundHeight(it.x, it.lz, wz, castles);
@@ -596,7 +530,8 @@
       if (it.obj) {
         it.obj.visible = !hide;
         it.obj.position.set(it.x, y, it.lz);
-        it.obj.rotation.y = it.x > 0 ? -Math.PI / 2 : Math.PI / 2;
+        it.obj.rotation.y = it.rot;
+        it.obj.scale.setScalar(it.s);
         return;
       }
       if (it.set) {
@@ -606,16 +541,16 @@
         tmpS.setScalar(hide ? 0.0001 : it.s * it.base);
         tmpM.compose(tmpP, tmpQ, tmpS);
         if (it.run > 1) for (var k = 0; k < it.run; k++)
-          inst.setMatrixAt(it.idx * it.run + k, tmpM2.multiplyMatrices(tmpM, tmpM3.makeTranslation((k - (it.run - 1) / 2) * 2.05, 0, 0)));
+          inst.setMatrixAt(it.idx * it.run + k, tmpM2.multiplyMatrices(tmpM, tmpM3.makeRotationY(it.mix ? k * 1.9 + it.i : 0).setPosition((k - (it.run - 1) / 2) * it.gap, 0, 0)));
         else inst.setMatrixAt(it.idx, tmpM);
         return;
       }
-      var sc = hide ? 0.0001 : it.s;
-      kit.setInstance(it.im, it.i, it.x, y + it.y, it.lz, it.rot, sc);
-      if (it.lamp) kit.setInstance(it.lamp, it.i, it.x, y + it.y, it.lz, it.rot, sc);
+      var sc = hide ? 0.0001 : it.s, rot = it.along ? Math.PI / 2 : it.inward ? (it.x > 0 ? Math.PI : 0) : it.rot;
+      kit.setInstance(it.im, it.i, it.x, y + it.y, it.lz, rot, sc);
+      if (it.lamp) kit.setInstance(it.lamp, it.i, it.x, y + it.y, it.lz, rot, sc);
     }
 
-    // dz: how far the horse moved this frame (+ forward). castles: [{ z, clear, roadEnd }] (the
+    // dz: how far the horse moved this frame (+ forward). castles: [{ x, z, clear, roadEnd }] (the
     // castle ahead first), or null.
     function update(dt, t, dz, castles) {
       var castle = castles && castles[0];
@@ -671,7 +606,14 @@
         if (fdirty) P.needsUpdate = true;
         flies.material.size = 0.5 + Math.sin(t * 3.1) * 0.12;
       }
-      specials.forEach(function (sp2) { sp2.obj.userData.blades.rotation.z += dt * sp2.obj.userData.speed; });
+      beasts.forEach(function (bt) {
+        var bz = bt.lz + offset;
+        if (bz > -95 && bz < 12 && bt.obj.visible) bt.beast.update(dt, t, -bt.x, -bz);
+      });
+      specials.forEach(function (sp2) {
+        var sz = sp2.lz + offset;
+        if (sz > -160 && sz < 15 && sp2.obj.visible) sp2.live.update(dt, t);
+      });
       group.children.forEach(function (o) { if (o.userData.cloud) { o.position.x += dt * o.userData.drift; if (o.position.x > 800) o.position.x -= 1600; } });
     }
 
@@ -683,7 +625,7 @@
     return {
       group: group, update: update, setQuality: setQuality,
       fog: new THREE.Color(land.fog),
-      dispose: function () { kit.dispose(group); grass.dispose(); rtex.dispose(); }
+      dispose: function () { beasts.forEach(function (bt) { bt.beast.dispose(); }); specials.forEach(function (sp3) { sp3.live.dispose(); }); kit.dispose(group); grass.dispose(); rtex.dispose(); }
     };
   };
 })(globalThis.QQ = globalThis.QQ || {});

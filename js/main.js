@@ -440,7 +440,7 @@
         if (sp && (sp.kind === 'intro' || sp.kind === 'takeoff')) cover(W.cover(sp.kind, sp).opacity);
         renderer.render(surface.scene, surface.camera);
       } else {
-        travel.update(dt, t, { status: status, fraction: v.progress, approach: app.mode === 'travel' ? 0 : approach,
+        travel.update(dt, t, { status: status, fraction: v.progress, legSeconds: legSeconds(), approach: app.mode === 'travel' ? 0 : approach,
           depart: departing, gentle: reduced(), encounter: enc });
         renderer.render(travel.scene, travel.camera);
       }

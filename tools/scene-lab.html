@@ -23,13 +23,21 @@
 <script src="../js/scenarios/knight/road.js"></script>
 <script src="../js/scenarios/knight/world.js"></script>
 <script src="../js/scenarios/knight/kit.js"></script>
+<script src="../js/scenarios/knight/props3d.js"></script>
+<script src="../js/scenarios/knight/sculpt.js"></script>
+<script src="../js/scenarios/knight/puppet.js"></script>
+<script src="../js/scenarios/knight/animals.js"></script>
+<script src="../js/scenarios/knight/foe-designs.js"></script>
 <script src="../js/scenarios/knight/assets.js"></script>
 <script src="../js/scenarios/knight/look.js"></script>
+<script src="../js/scenarios/knight/horse.js"></script>
 <script src="../js/scenarios/knight/rider.js"></script>
 <script src="../js/scenarios/knight/castle3d.js"></script>
+<script src="../js/scenarios/knight/scenery.js"></script>
 <script src="../js/scenarios/knight/country.js"></script>
 <script src="../js/scenarios/knight/foes3d.js"></script>
 <script src="../js/scenarios/knight/portraits.js"></script>
+<script src="../js/scenarios/knight/ahead.js"></script>
 <script src="../js/scenarios/knight/ride.js"></script>
 <script src="../js/scenarios/knight/folk.js"></script>
 <script src="../js/scenarios/knight/clues3d.js"></script>
@@ -55,17 +63,52 @@ else if (knight && sceneName === 'foes') {
   var labSun = new THREE.DirectionalLight(0xfff2dd, 2); labSun.position.set(-20, 30, 20); view.scene.add(labSun);
   var labGround = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x8ccf6a }));
   labGround.rotation.x = -Math.PI / 2; view.scene.add(labGround);
+  if (K.look) { view.scene.environment = K.look.environment(renderer, '#bfe3ff', '#fff6e6', '#c9bda6'); view.scene.environmentIntensity = 0.8; }
+  K.look.setupRenderer(renderer);
+  labGround.receiveShadow = true; labSun.castShadow = true; labSun.shadow.mapSize.set(2048, 2048);
+  ['left', 'bottom'].forEach(function (s) { labSun.shadow.camera[s] = -14; }); ['right', 'top'].forEach(function (s) { labSun.shadow.camera[s] = 14; });
+  labSun.shadow.camera.far = 120; labSun.shadow.normalBias = 0.03;
+  var only = q.get('only'), count = 0;
   K.FOE_KINDS.forEach(function (k, i) {
+    if (only && only !== k.id) return;
+    i = only ? 5 : i;
     var f = K.buildFoe({ seed: (1000 << 3) | k.index });
     f.group.position.set((i % 4) * 5.5 - 8.25, 0, i < 4 ? -9 : 0);
     view.scene.add(f.group); view.foes.push(f);
   });
-  view.camera.position.set(0, 9, 17); view.camera.lookAt(0, 1.5, -4.5);
+  if (only) { view.camera.position.set(-2.75 + 1.2, 2.2, 6.2); view.camera.lookAt(-2.75, 1.1, 0); } else { view.camera.position.set(0, 9, 17); view.camera.lookAt(0, 1.5, -4.5); }
   view.resize = function (w, h) { view.camera.aspect = w / h; view.camera.updateProjectionMatrix(); };
   view.update = function (dt, t) {
     var mode = q.get('mode') || 'mischief', rt = ((performance.now() - view.t0) / 1000) % 7;
     view.foes.forEach(function (f, i) { f.update(dt, t, { mode: mode, meter: +(q.get('meter') || 0.6), reactT: rt, side: i % 2 ? 1 : -1 }); });
   };
+}
+else if (knight && sceneName === 'folk') {
+  view = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 200), foes: [] };
+  view.scene.background = new THREE.Color(0xbfe3f5);
+  K.look.setupRenderer(renderer);
+  view.scene.environment = K.look.environment(renderer, '#bfe3ff', '#fff6e6', '#c9bda6'); view.scene.environmentIntensity = 0.8;
+  view.scene.add(new THREE.HemisphereLight(0xdff1ff, 0x6a7a4a, 0.8));
+  var fs = K.look.sun(0xfff2dd, 2, 24); fs.position.set(-12, 20, 14); view.scene.add(fs, fs.target);
+  var fg = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0xc9bda6 }));
+  fg.rotation.x = -Math.PI / 2; fg.receiveShadow = true; view.scene.add(fg);
+  var fr = QQ.rng.create(+(q.get('seed') || 5));
+  [['wave'], ['juggle'], ['dance'], ['sweep'], ['guard'], ['clap'], ['guard', 'tall'], ['princess']].forEach(function (j, i) {
+    var f = j[0] === 'princess' ? K.buildPrincess() : K.buildFolk(fr, { job: j[0], hat: j[1] });
+    f.body = { position: new THREE.Vector3() };
+    f.group.position.set((i % 4) * 2 - 3, 0, i < 4 ? -2.5 : 0);
+    view.scene.add(f.group); view.foes.push(f);
+  });
+  if (q.get('who') === 'rider') {
+    view.foes.forEach(function (f) { view.scene.remove(f.group); });
+    var kn = K.buildRider(), ride = { speed: +(q.get('speed') || 0), lute: q.get('lute') === '1', wave: q.get('wave') === '1' };
+    window.rider = kn; window.ride = ride;
+    view.scene.add(kn.group);
+    view.foes = [{ update: function (dt, t) { kn.update(dt, t, ride); } }];
+  }
+  view.camera.position.set(0, 3.2, 8.5); view.camera.lookAt(0, 1.2, -1);
+  view.resize = function (w, h) { view.camera.aspect = w / h; view.camera.updateProjectionMatrix(); };
+  view.update = function (dt, t) { view.foes.forEach(function (f) { f.update(dt, t); }); };
 }
 else if (knight) {
   var labQuest = { number: 1, seed: +(q.get('seed') || 99), leg: stop, progress: 1, arrived: true, complete: false };
@@ -84,19 +127,37 @@ function size() { renderer.setSize(innerWidth, innerHeight); view.resize(innerWi
 addEventListener('resize', size); size();
 var last = performance.now(), frames = 0, fpsT = 0;
 window.lab = { status: q.get('status') || 'quiet', fraction: +(q.get('fraction') || 0.3), approach: +(q.get('approach') || 0), depart: null };
-function loop(now) {
-  var dt = Math.min(0.25, (now - last) / 1000); last = now;
-  var t = now / 1000;
+function advance(dt, t) {
   if (knight && sceneName === 'travel') {
     lab.encounter = lab.approach || lab.depart !== null ? null : QQ.worlds.get('knight').encounter({ number: 1, seed: +(q.get('seed') || 99), leg: stop, progress: lab.fraction, arrived: false, complete: false });
     lab.gentle = q.get('reduced') === '1';
+    lab.legSeconds = +(q.get('secs') || 300);
   }
   if (sceneName === 'travel') view.update(dt, t, lab); else view.update(dt, t);
+}
+// In the console: step(5) skips five seconds ahead (the page runs slowly while it's hidden).
+var ahead = 0;
+window.step = function (secs) { for (var i = 0; i < secs * 30; i++) { ahead += 1 / 30; advance(1 / 30, performance.now() / 1000 + ahead); } };
+function loop(now) {
+  var dt = Math.min(0.25, (now - last) / 1000); last = now;
+  advance(dt, now / 1000 + ahead);
   renderer.render(view.scene, view.camera);
   frames++; fpsT += dt; if (fpsT > 1) { document.getElementById('info').textContent = sceneName + ' fps ' + frames + ' calls ' + renderer.info.render.calls; frames = 0; fpsT = 0; }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 window.view = view;
+// Posing by hand, from the console: pose(foe number, mode, seconds, options), then cam([from], [to]).
+if (view.foes) {
+  var clock = 50, reactT = 0, lastMode = '';
+  window.cam = function (p, l) { view.camera.position.fromArray(p); view.camera.lookAt(l[0], l[1], l[2]); };
+  window.pose = function (i, mode, secs, o) {
+    view.update = function () {};
+    if (lastMode !== mode) { reactT = 0; lastMode = mode; }
+    for (var n = 0; n < secs * 60; n++) { clock += 1 / 60; reactT += 1 / 60; view.foes[i].update(1 / 60, clock, Object.assign({ mode: mode, meter: 0.6, reactT: reactT, side: -1 }, o)); }
+    return new Promise(function (r) { setTimeout(r, 250); });
+  };
+  window.look = function (i, p, l) { var f = view.foes[i], x = f.group.position.x + f.body.position.x, z = f.group.position.z; cam([x + p[0], p[1], z + p[2]], [x + l[0], l[1], z + l[2]]); };
+}
 });
 </script></body></html>

@@ -4,263 +4,124 @@
   var K = QQ.knight = QQ.knight || {};
   var kit = K.kit;
 
-  var COL = {
-    horse: '#b0703f', horseDark: '#94592f', mane: '#3e2416', hoof: '#2e241e', muzzle: '#e0b994', sock: '#f3ead8',
-    blaze: '#f6efe2', nostril: '#5a3a2a', eye: '#1d1820', shine: '#ffffff', earIn: '#e9a8a0',
-    leather: '#6b3d22', leatherDark: '#4a2915', blanket: '#3f6fd8', trim: '#f2c94c',
-    armour: '#d3dae4', armourDark: '#9aa5b5', tabard: '#3f6fd8', skin: '#f1c7a0', cheek: '#f29a9a',
-    plume: '#e8455a', boot: '#5a3420', lute: '#c98a4b', luteDark: '#7a4a24', rein: '#5a3018'
-  };
+  var COL = { leatherDark: '#4a2915', trim: '#f2c94c', armourDark: '#9aa5b5', tabard: '#2f5fd0', rein: '#5a3018' };
   var seg = function () { return kit.seg.apply(null, arguments); };
 
-
-  // The horse built from shapes (used when the premade one hasn't loaded).
-  function codeHorse(body) {
-    body.add(kit.mesh([
-      { g: 'smooth', c: COL.horse, p: [0, 1.53, 0.04], s: [0.88, 0.84, 1.7] },        // barrel
-      { g: 'smooth', c: COL.horse, p: [0, 1.58, -0.6], s: [0.82, 0.92, 0.84] },       // chest
-      { g: 'smooth', c: COL.horseDark, p: [0, 1.62, 0.66], s: [0.92, 0.9, 0.9] },    // rump
-      { g: 'smooth', c: COL.horse, p: [0.24, 1.42, -0.62], s: [0.36, 0.44, 0.44] },   // shoulders
-      { g: 'smooth', c: COL.horse, p: [-0.24, 1.42, -0.62], s: [0.36, 0.44, 0.44] },
-      { g: 'smooth', c: COL.horseDark, p: [0.25, 1.45, 0.68], s: [0.44, 0.58, 0.62] },  // haunches
-      { g: 'smooth', c: COL.horseDark, p: [-0.25, 1.45, 0.68], s: [0.44, 0.58, 0.62] },
-      // Blanket (caparison) with gold trim, and the saddle on top.
-      { g: 'smooth', c: COL.trim, p: [0, 1.7, 0.04], s: [1.01, 0.68, 1.12] },
-      { g: 'smooth', c: COL.blanket, p: [0, 1.72, 0.04], s: [1.0, 0.68, 1.06] },
-      { g: 'smooth', c: COL.leather, p: [0, 1.98, 0.02], s: [0.56, 0.16, 0.7] },
-      { g: 'smooth', c: COL.leather, p: [0, 2.04, 0.3], s: [0.48, 0.22, 0.16] },       // cantle
-      { g: 'smooth', c: COL.leatherDark, p: [0, 2.05, -0.3], s: [0.22, 0.2, 0.16] },  // pommel
-      { g: 'box', c: COL.leatherDark, p: [0, 1.5, -0.14], s: [0.9, 0.1, 0.12] }        // girth strap
-    ], 'smooth'));
-
-    // Neck, arched forward; the head hangs from its top.
-    var neck = new THREE.Group();
-    neck.position.set(0, 1.8, -0.82);
-    neck.rotation.x = -0.62;
-    body.add(neck);
-    var maneParts = [
-      seg(COL.horse, [0, -0.05, 0], [0, 0.95, 0.02], 0.3),
-      { g: 'smooth', c: COL.horse, p: [0, 0.02, 0.02], s: [0.62, 0.6, 0.66] }
-    ];
-    for (var m = 0; m < 6; m++) {          // the mane: a crest of tufts down the back of the neck
-      var y = 0.1 + m * 0.16;
-      maneParts.push({ g: 'smooth', c: COL.mane, p: [(m % 2 ? 0.04 : -0.04), y, 0.2 - m * 0.012], s: [0.13, 0.26, 0.2], r: [0.35, 0, 0] });
+  // ---------- the knight ----------
+  function V(x, y, z) { return new THREE.Vector3(x || 0, y || 0, z || 0); }
+  function star(points, r0, r1, depth) {
+    var sh = new THREE.Shape();
+    for (var i = 0; i < points * 2; i++) { var a = i / (points * 2) * Math.PI * 2, r = i % 2 ? r1 : r0; sh[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+    return new THREE.ExtrudeGeometry(sh, { depth: depth, bevelEnabled: true, bevelThickness: depth * 0.5, bevelSize: r0 * 0.08, bevelSegments: 2, curveSegments: 1 });
+  }
+  // A cape in three lengths, each sharing its edge with the next, so it bends like cloth.
+  function cape(d) {
+    var rows = [[1.5, -0.14, 0.2], [1.24, -0.24, 0.27], [0.98, -0.33, 0.33], [0.7, -0.42, 0.37]], X = 14, Y = 5;
+    for (var i = 0; i < 3; i++) d.bones.push(['cape' + (i + 1), i ? 'cape' + i : 'chest', [0, rows[i][0], rows[i][1]]]);
+    for (i = 0; i < 3; i++) d.springs.push({ b: 'cape' + (i + 1), tip: [0, rows[i + 1][0], rows[i + 1][1]], stiff: 60 - i * 12, damp: 4.5, sag: 2 });
+    for (var s = 0; s < 3; s++) {
+      var P = [], I = [], C = [], S = [];
+      [0, 1].forEach(function (f) {
+        var base = P.length / 3;
+        for (var j = 0; j <= Y; j++) for (var i = 0; i <= X; i++) {
+          var k = j / Y, u = i / X * 2 - 1, y = kit.lerp(rows[s][0], rows[s + 1][0], k), z = kit.lerp(rows[s][1], rows[s + 1][1], k), w = kit.lerp(rows[s][2], rows[s + 1][2], k), deep = (s + k) / 3;
+          P.push(u * w, y - (1 - u * u) * 0.02, z + u * u * (0.1 - deep * 0.02) + Math.cos(u * 11) * 0.022 * (0.2 + deep) + (f ? 0.008 : 0));
+          C.push(f ? 'lining' : s === 2 && j >= Y - 1 ? 'gold' : 'cape'); S.push(s < 2 ? k : 0);
+        }
+        for (j = 0; j < Y; j++) for (i = 0; i < X; i++) { var a = base + j * (X + 1) + i, b = a + X + 1; if (f) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, a + 1, b, a + 1, b + 1, b); }
+      });
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+      d.bits.push({ position: P, normal: Array.from(g.attributes.normal.array), index: I, c: C, b: 'cape' + (s + 1), b2: s < 2 ? 'cape' + (s + 2) : undefined, pull2: s < 2 ? S : undefined, rough: 0.85, fuzz: 0.5 });
     }
-    neck.add(kit.mesh(maneParts, 'smooth'));
-
-    var head = new THREE.Group();
-    head.position.set(0, 0.95, 0.02);
-    neck.add(head);
-    head.add(kit.mesh([
-      { g: 'smooth', c: COL.horse, p: [0, 0.04, -0.1], s: [0.42, 0.44, 0.52] },        // skull
-      { g: 'smooth', c: COL.horse, p: [0, -0.04, -0.42], s: [0.34, 0.36, 0.72] },      // face
-      { g: 'smooth', c: COL.muzzle, p: [0, -0.1, -0.72], s: [0.33, 0.3, 0.34] },        // muzzle
-      { g: 'smooth', c: COL.blaze, p: [0, 0.11, -0.42], s: [0.1, 0.06, 0.62], r: [0.1, 0, 0] },
-      { g: 'round', c: COL.nostril, p: [0.08, -0.08, -0.88], s: [0.06, 0.05, 0.03] },
-      { g: 'round', c: COL.nostril, p: [-0.08, -0.08, -0.88], s: [0.06, 0.05, 0.03] },
-      { g: 'smooth', c: COL.eye, p: [0.19, 0.08, -0.24], s: [0.08, 0.15, 0.13] },       // big friendly eyes
-      { g: 'smooth', c: COL.eye, p: [-0.19, 0.08, -0.24], s: [0.08, 0.15, 0.13] },
-      { g: 'smooth', c: COL.shine, p: [0.225, 0.12, -0.28], s: 0.04 },
-      { g: 'smooth', c: COL.shine, p: [-0.225, 0.12, -0.28], s: 0.04 },
-      { g: 'cone', c: COL.horse, p: [0.11, 0.33, -0.02], s: [0.12, 0.28, 0.09], r: [0.15, 0, -0.25] },   // ears
-      { g: 'cone', c: COL.horse, p: [-0.11, 0.33, -0.02], s: [0.12, 0.28, 0.09], r: [0.15, 0, 0.25] },
-      { g: 'cone', c: COL.earIn, p: [0.11, 0.32, -0.05], s: [0.06, 0.18, 0.03], r: [0.15, 0, -0.25] },
-      { g: 'cone', c: COL.earIn, p: [-0.11, 0.32, -0.05], s: [0.06, 0.18, 0.03], r: [0.15, 0, 0.25] },
-      { g: 'smooth', c: COL.mane, p: [0, 0.27, -0.16], s: [0.16, 0.12, 0.22], r: [-0.3, 0, 0] },        // forelock
-      { g: 'torus', c: COL.leatherDark, p: [0, -0.06, -0.6], s: [0.37, 0.36, 0.5] },                     // bridle
-      { g: 'torus', c: COL.leatherDark, p: [0, 0.06, -0.08], s: [0.46, 0.5, 0.5], r: [0, Math.PI / 2, 0.35] },
-      { g: 'round', c: COL.trim, p: [0.17, -0.12, -0.66], s: 0.05 },
-      { g: 'round', c: COL.trim, p: [-0.17, -0.12, -0.66], s: 0.05 }
-    ], 'smooth'));
-
-    // Tail: two joints, so it swishes and streams out at a gallop.
-    var tail = new THREE.Group();
-    tail.position.set(0, 1.84, 1.08);
-    body.add(tail);
-    tail.add(kit.mesh([{ g: 'smooth', c: COL.mane, p: [0, -0.24, 0], s: [0.22, 0.56, 0.24] }], 'smooth'));
-    var tailTip = new THREE.Group();
-    tailTip.position.set(0, -0.46, 0);
-    tail.add(tailTip);
-    tailTip.add(kit.mesh([
-      { g: 'smooth', c: COL.mane, p: [0, -0.3, 0], s: [0.3, 0.72, 0.28] },
-      { g: 'cone', c: COL.mane, p: [0, -0.72, 0], s: [0.22, 0.34, 0.2], r: [Math.PI, 0, 0] }
-    ], 'smooth'));
-
-    // Legs: a hip or shoulder joint and a knee, so the hooves fold up as they swing forward.
-    var legs = [];
-    [[0.27, -0.6, false], [-0.27, -0.6, false], [0.27, 0.68, true], [-0.27, 0.68, true]].forEach(function (L) {
-      var hip = new THREE.Group();
-      hip.position.set(L[0], 1.27, L[1]);
-      var thick = L[2] ? 0.2 : 0.16;
-      hip.add(kit.mesh([
-        seg(L[2] ? COL.horseDark : COL.horse, [0, 0.1, 0], [0, -0.58, 0], thick),
-        { g: 'smooth', c: COL.horse, p: [0, -0.58, 0], s: 0.2 }
-      ], 'smooth'));
-      var knee = new THREE.Group();
-      knee.position.set(0, -0.58, 0);
-      knee.add(kit.mesh([
-        seg(COL.horse, [0, 0, 0], [0, -0.46, 0], 0.095, 'cyl'),
-        { g: 'smooth', c: COL.sock, p: [0, -0.47, 0], s: [0.25, 0.2, 0.25] },
-        seg(COL.hoof, [0, -0.54, 0], [0, -0.69, 0], 0.13)
-      ], 'smooth'));
-      hip.add(knee);
-      body.add(hip);
-      legs.push({ hip: hip, knee: knee, back: L[2] });
+  }
+  K.knightDesign = K.design(function () {
+    var p = K.people, o = p.BODY, at = p.at, d = K.biped(o), face = p.faceLumps();
+    d.id = 'knight';
+    var tabard = [{ ball: [0, 1.36, 0], r: [0.215, 0.185, 0.165], c: 'tabard', b: 'chest' }, { ball: [0, 1.1, 0.01], r: [0.188, 0.2, 0.162], c: 'tabard', b: 'spine', k: 0.09 }, { ball: [0, 0.92, 0], r: [0.205, 0.13, 0.185], c: 'tabard', b: 'hips', k: 0.09 },
+      { slab: [0.5, 1.2, 0], s: [1, 2, 2], r: 0.004, c: 'tabard2', paint: true, edge: 0.006 }];
+    var mail = [{ limb: [0, 1.46, 0], to: [0, 1.66, 0], r: 0.1, c: 'mail', b: 'neck' }], plate = [{ ball: [0, 1.55, 0], r: [0.15, 0.05, 0.135], c: 'steel', b: 'chest' }], soft = [];
+    p.both(function (sx, t) {
+      tabard.push({ limb: [0.1 * sx, 0.9, 0], to: at(sx, [0.112, 0.64, 0.02]), r: [0.135, 0.14], c: 'tabard', b: 'leg' + t, k: 0.06 });
+      mail.push({ limb: at(sx, [0.17, 1.46, 0]), to: at(sx, o.elbow), r: [0.085, 0.066], c: 'mail', b: 'arm' + t }, { limb: at(sx, o.elbow), to: at(sx, o.wrist), r: [0.066, 0.05], c: 'mail', b: 'fore' + t },
+        { limb: at(sx, [0.11, 0.66, 0.02]), to: at(sx, o.knee), r: [0.1, 0.08], c: 'mail', b: 'leg' + t });
+      // Shoulder, elbow, forearm, knee and shin plates.
+      plate.push({ ball: [0.228 * sx, 1.475, 0], r: [0.125, 0.1, 0.13], c: 'steel', b: 'arm' + t }, { ball: [0.268 * sx, 1.4, -0.005], r: [0.105, 0.075, 0.112], c: 'steel', b: 'arm' + t, k: 0.004 },
+        { ball: at(sx, o.elbow), r: 0.082, c: 'steel', b: 'arm' + t, k: 0.01 }, { limb: at(sx, [0.385, 1.16, -0.005]), to: at(sx, [0.44, 1.04, 0.035]), r: [0.075, 0.062], c: 'steel', b: 'fore' + t, k: 0.01 }, { limb: at(sx, [0.437, 1.05, 0.032]), to: at(sx, [0.455, 1.01, 0.045]), r: [0.06, 0.08], c: 'gold', b: 'fore' + t, k: 0.005 },
+        { ball: at(sx, [0.115, 0.5, 0.05]), r: [0.098, 0.1, 0.09], c: 'steel', b: 'shin' + t }, { limb: at(sx, [0.117, 0.42, 0.025]), to: at(sx, [0.12, 0.15, 0.0]), r: [0.09, 0.072], c: 'steel', b: 'shin' + t, k: 0.008 },
+        { limb: [0.12 * sx, 0.075, -0.045], to: [0.135 * sx, 0.062, 0.14], r: [0.073, 0.066], c: 'steel', b: 'foot' + t, k: 0.01 });
+      d.hands[t].lumps.forEach(function (l) { l.c = 'glove'; soft.push(l); });
     });
-
-
-    var seat = new THREE.Group();
-    seat.position.set(0, 2.02, 0.02);
-    body.add(seat);
-    var bits = [new THREE.Vector3(-0.17, -0.12, -0.66), new THREE.Vector3(0.17, -0.12, -0.66)];
-    return {
-      seat: seat, spread: 0.47, pommel: new THREE.Vector3(0, 2.05, -0.3),
-      bit: function (i, out) { return head.localToWorld(out.copy(bits[i])); },
-      // g: { a, dir, gallop, ph, amp, rearUp, spook } → how far the body bobs up.
-      update: function (dt, t, g) {
-        var a = g.a, dir = g.dir, gallop = g.gallop, ph = g.ph, amp = g.amp, rearUp = g.rearUp, spook = g.spook;
-        // Gallop: front pair then back pair, slightly staggered; walk: diagonal pairs.
-        // Each leg reaches forward from the hip and folds at the knee as it swings through.
-        var offs = gallop ? [0, 0.1, 0.52, 0.62] : [0, 0.5, 0.5, 0];
-        legs.forEach(function (L, i) {
-          var q = ph + offs[i] * Math.PI * 2;
-          var reach = Math.sin(q) * amp;
-          var lift = Math.max(0, Math.cos(q) * dir) * amp * (gallop ? 1.8 : 1.5);
-          L.hip.rotation.x = reach + (L.back ? -0.06 : 0.04) * Math.min(1, a / 3);
-          L.knee.rotation.x = -lift - (!L.back ? rearUp * 2.4 : 0);
-          if (!L.back) L.hip.rotation.x += rearUp * 1.2;
-        });
-        var bob = gallop ? Math.max(0, Math.sin(ph)) * amp * 0.22 : Math.abs(Math.sin(ph * 2)) * amp * 0.06;
-        body.position.y = bob;
-        body.rotation.x = (gallop ? Math.sin(ph + 1.2) * 0.07 : 0) + Math.sin(t * 23) * 0.012 * spook;
-        neck.rotation.x = -0.62 + (gallop ? Math.sin(ph + 2.2) * 0.12 : Math.sin(ph * 2) * amp * 0.1) + Math.sin(t * 0.8) * 0.03 + rearUp * 0.5 + spook * 0.12;
-        head.rotation.x = -0.12 - (neck.rotation.x + 0.62) * 0.6;
-        tail.rotation.x = -0.35 - Math.min(1, a / 9) * 0.75 + (gallop ? Math.sin(ph) * 0.12 : 0);
-        tail.rotation.z = Math.sin(t * 2.3) * 0.22;
-        tailTip.rotation.x = -0.2 - Math.min(1, a / 9) * 0.4 + Math.sin(t * 2.3 + 0.8) * 0.12;
-        return bob;
+    // An open helmet with its visor pushed up, and a big plume that streams behind.
+    var helm = [{ ball: [0, 1.93, -0.02], r: [0.28, 0.29, 0.285], c: 'steel', b: 'head' }, { limb: [0, 1.67, -0.02], to: [0, 1.75, -0.02], r: [0.175, 0.2], c: 'steel', b: 'head', k: 0.08 }, { ball: [0, 1.86, 0.3], r: [0.195, 0.205, 0.3], cut: true, k: 0.055 },
+      { limb: [0, 2.2, 0.1], to: [0, 2.16, -0.2], r: [0.04, 0.04], c: 'gold', b: 'head', k: 0.02 }, { ball: [0, 2.105, 0.16], r: [0.235, 0.05, 0.19], turn: [-0.5, 0, 0], c: 'steel', b: 'head', k: 0.008 }];
+    p.both(function (sx) { helm.push({ ball: [0.283 * sx, 1.97, 0.02], r: [0.03, 0.05, 0.05], c: 'gold', b: 'head', k: 0.006 }); });
+    var plume = [], path = [[0, 2.22, -0.04], [0, 2.44, -0.1], [0, 2.46, -0.32], [0, 2.28, -0.5], [0, 2.06, -0.56]];
+    for (var i = 1; i < 5; i++) {
+      d.bones.push(['plume' + i, i === 1 ? 'head' : 'plume' + (i - 1), path[i - 1]]);
+      for (var n = 0; n < 4; n++) {
+        var k = n / 4, q = (i - 1 + k) / 4, fat = 0.06 + 0.075 * Math.sin(Math.min(1, q * 1.15) * Math.PI);
+        plume.push({ ball: [Math.sin(n * 2.6 + i) * 0.03, kit.lerp(path[i - 1][1], path[i][1], k), kit.lerp(path[i - 1][2], path[i][2], k)], r: fat, c: (n + i) % 3 ? 'plume' : 'plume2', b: 'plume' + i, k: 0.02 });
       }
-    };
-  }
-
-  // The premade horse (Quaternius, CC0): its skeleton walks and gallops; we dress it and
-  // seat the knight on its back. Smoothed and recoloured to match the knight's world.
-  var smoothed = {};
-  function smoothGeometry(g0) {
-    if (smoothed[g0.uuid]) return smoothed[g0.uuid];
-    var g = g0.clone();
-    g.deleteAttribute('normal');
-    if (g.attributes.uv) g.deleteAttribute('uv');
-    g = THREE_ADDONS.BufferGeometryUtils.mergeVertices(g, 1e-4);
-    g.computeVertexNormals();
-    smoothed[g0.uuid] = g;
-    return g;
-  }
-  var HORSE_COL = { Main: COL.horse, Main_Dark: COL.horseDark, Main_Light: '#c98a55', Hair: COL.mane, Muzzle: '#5a3a2a', Hooves: COL.hoof };
-  var HORSE_S = 0.6, clothGeo = null, hemGeo = null;
-
-  function premadeHorse(body, asset) {
-    var h = asset.scene;
-    h.scale.setScalar(HORSE_S);
-    h.rotation.y = Math.PI;                  // it faces +z; ours face -z
-    body.add(h);
-    var mats = {};
-    h.traverse(function (o) {
-      if (!o.isSkinnedMesh) return;
-      o.geometry = smoothGeometry(o.geometry);
-      var name = o.material.name;
-      if (!mats[name]) {
-        mats[name] = new THREE.MeshStandardMaterial({ color: HORSE_COL[name] || o.material.color, roughness: name === 'Hooves' ? 0.5 : 0.72 });
-        mats[name].name = name;
-      }
-      o.material = mats[name];
-      o.castShadow = o.receiveShadow = true;
-      o.frustumCulled = false;               // it moves far from its bind pose
-    });
-
-    var mixer = new THREE.AnimationMixer(h);
-    function act(name) {
-      var a = mixer.clipAction(THREE.AnimationClip.findByName(asset.animations, name));
-      a.play();
-      a.setEffectiveWeight(0);
-      return a;
+      d.springs.push({ b: 'plume' + i, tip: path[i], stiff: 120 - i * 15, damp: 6, sag: 1 });
     }
-    var gaits = { idle: act('Idle'), walk: act('Walk'), gallop: act('Gallop') }, weight = { idle: 1, walk: 0, gallop: 0 };
-    gaits.idle.setEffectiveWeight(1);
-    mixer.update(0);
-    body.updateMatrixWorld(true);
-
-    // Things that ride along with a bone: placed where they belong in the resting pose, then
-    // handed to the bone so they follow it from then on.
-    function onBone(boneName, obj) {
-      body.add(obj);
-      obj.updateMatrixWorld(true);
-      h.getObjectByName(boneName).attach(obj);
-      return obj;
+    cape(d);
+    d.layers.push({ h: 0.026, rough: 0.6, fuzz: 0.15, lumps: face }, { h: 0.03, k: 0.04, rough: 0.9, fuzz: 0.35, lumps: tabard }, { h: 0.032, k: 0.04, rough: 0.5, metal: 0.65, lumps: mail },
+      { h: 0.028, k: 0.02, rough: 0.28, metal: 0.8, lumps: plate }, { h: 0.023, rough: 0.25, metal: 0.82, lumps: helm }, { h: 0.02, k: 0.04, rough: 0.65, lumps: soft }, { h: 0.034, rough: 0.9, fuzz: 1, lumps: plume },
+      { h: 0.026, k: 0.04, rough: 0.9, fuzz: 0.5, lumps: [{ limb: [-0.13, 2.02, 0.14], to: [0.03, 2.045, 0.19], r: [0.04, 0.045], c: 'hair', b: 'head' }, { limb: [0.03, 2.045, 0.19], to: [0.14, 2.0, 0.14], r: [0.045, 0.03], c: 'hair', b: 'head' }] });
+    d.bits.push(K.bit({ g: star(5, 0.085, 0.038, 0.012), c: 'gold', p: [0, 1.36, 0.163], r: [-0.06, 0, 0] }, 'chest', { rough: 0.25, metal: 0.8 }));
+    p.belt(1.0, 0.44, 0.385, 'hips', true).forEach(function (b) { d.bits.push(b); });
+    p.addFace(d, face, { lash: 0.06 });
+    d.palette = { skin: '#f1c7a0', nose: '#e8b088', blush: '#f29a90', lip: '#8a4038', hair: '#7a4a26', iris: '#3f74a8', irisEdge: '#1f3c5a', steel: '#d7dde6', mail: '#8b96a6', gold: '#f2c94c', glove: '#6b3d22', leather: '#5a3420',
+      tabard: '#2f5fd0', tabard2: '#f3efe4', cape: '#d8344c', lining: '#8e1f36', plume: '#e8455a', plume2: '#ff8a5c' };
+    return d;
+  });
+  // The lute: a round-backed wooden body, rosette, fretted neck, bent-back pegs and strings. Its
+  // front faces +z and its neck goes up +y.
+  var luteDesign = K.design(function () {
+    var d = { id: 'lute', bones: [['root', null, [0, 0, 0]]], layers: [], bits: [], springs: [], limbs: {} };
+    d.layers.push({ h: 0.028, rough: 0.3, lumps: [{ ball: [0, -0.04, 0], r: [0.21, 0.22, 0.17], c: 'wood' }, { ball: [0, 0.15, 0], r: [0.12, 0.2, 0.1], c: 'wood', k: 0.12 }, { slab: [0, 0, 0.3], s: [2, 2, 0.6], r: 0.004, cut: true, k: 0.004 },
+      { slab: [-0.05, 0, -0.2], s: [0.014, 2, 0.6], r: 0.002, c: 'dark', paint: true, edge: 0.008 }, { slab: [0.05, 0, -0.2], s: [0.014, 2, 0.6], r: 0.002, c: 'dark', paint: true, edge: 0.008 }] });
+    var sh = new THREE.Shape();
+    sh.moveTo(0.045, 0.34); sh.bezierCurveTo(0.09, 0.25, 0.212, 0.1, 0.212, -0.05); sh.bezierCurveTo(0.212, -0.18, 0.11, -0.262, 0, -0.262); sh.bezierCurveTo(-0.11, -0.262, -0.212, -0.18, -0.212, -0.05); sh.bezierCurveTo(-0.212, 0.1, -0.09, 0.25, -0.045, 0.34);
+    d.bits.push(K.bit({ g: new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false, curveSegments: 14 }), c: 'top', p: [0, 0, 0] }, 'root', { rough: 0.35 }),
+      K.bit({ g: new THREE.CircleGeometry(0.055, 24), c: 'dark', p: [0, 0.03, 0.0135] }, 'root'), K.bit({ g: new THREE.TorusGeometry(0.06, 0.008, 6, 28), c: 'gold', p: [0, 0.03, 0.014] }, 'root', { rough: 0.3, metal: 0.6 }),
+      K.bit({ g: 'box', c: 'dark', p: [0, -0.15, 0.02], s: [0.14, 0.02, 0.02] }, 'root'), K.bit({ g: 'box', c: 'dark', p: [0, 0.5, 0.0], s: [0.062, 0.48, 0.035] }, 'root', { rough: 0.4 }), K.bit({ g: 'box', c: 'wood', p: [0, 0.79, -0.06], s: [0.07, 0.17, 0.035], r: [-0.75, 0, 0] }, 'root', { rough: 0.4 }));
+    for (var i = 0; i < 5; i++) {
+      d.bits.push(K.bit(kit.seg('string', [(i - 2) * 0.013, -0.15, 0.033], [(i - 2) * 0.01, 0.735, 0.026], 0.0022, 'cyl6'), 'root', { rough: 0.3 }), K.bit({ g: 'box', c: 'gold', p: [0, 0.36 + i * 0.07, 0.019], s: [0.062, 0.005, 0.006] }, 'root'));
+      d.bits.push(K.bit({ g: 'ball0', c: 'top', p: [i % 2 ? 0.05 : -0.05, 0.75 + i * 0.022, -0.025 - i * 0.02], s: [0.04, 0.022, 0.022] }, 'root'));
     }
-
-    // Blanket with gold trim, saddle on top, and the seat where the knight sits.
-    // An open tube over the back: rotated so its arc (centred on +z) points up, stretched a little taller.
-    var cloth = clothGeo || (clothGeo = new THREE.CylinderGeometry(0.335, 0.335, 1.0, 28, 1, true, -Math.PI * 0.62, Math.PI * 1.24));
-    var hem = hemGeo || (hemGeo = new THREE.CylinderGeometry(0.33, 0.33, 1.06, 28, 1, true, -Math.PI * 0.67, Math.PI * 1.34));
-    var tack = new THREE.Group();
-    var blanket = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ color: COL.blanket, roughness: 0.85, side: THREE.DoubleSide }));
-    var trim = new THREE.Mesh(hem, new THREE.MeshStandardMaterial({ color: COL.trim, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }));
-    [blanket, trim].forEach(function (m) { m.rotation.x = -Math.PI / 2; m.scale.set(1, 1, 1.15); m.position.set(0, -0.36, 0); });
-    [blanket, trim].forEach(function (m) { m.castShadow = m.receiveShadow = true; tack.add(m); });
-    tack.add(kit.mesh([
-      { g: 'smooth', c: COL.leather, p: [0, 0.0, 0], s: [0.5, 0.14, 0.66] },
-      { g: 'smooth', c: COL.leather, p: [0, 0.06, 0.28], s: [0.44, 0.2, 0.14] },          // cantle
-      { g: 'smooth', c: COL.leatherDark, p: [0, 0.07, -0.28], s: [0.2, 0.18, 0.14] },     // pommel
-      { g: 'box', c: COL.leatherDark, p: [0, -0.42, -0.12], s: [0.62, 0.08, 0.1] },       // girth strap
-      { g: 'disc', c: COL.trim, p: [0.336, -0.3, 0.02], s: [0.13, 0.13, 0.13], r: [0, 0, Math.PI / 2] },
-      { g: 'disc', c: COL.trim, p: [-0.336, -0.3, 0.02], s: [0.13, 0.13, 0.13], r: [0, 0, -Math.PI / 2] }
-    ], 'smooth'));
-    tack.position.set(0, 2.1, 0.02);
-    onBone('Torso2', tack);
-    var seat = new THREE.Group();
-    seat.position.set(0, 2.15, 0.02);
-    onBone('Torso2', seat);
-
-    // Bridle: a noseband and a brow band, with gold rings at the bit.
-    var tilt = -0.71;                        // the head hangs about 40° nose-down
-    var bridle = new THREE.Group();
-    bridle.add(kit.mesh([
-      { g: 'torus', c: COL.leatherDark, p: [0, 2.15, -1.9], s: [0.25, 0.27, 0.35], r: [tilt, 0, 0] },
-      { g: 'torus', c: COL.leatherDark, p: [0, 2.47, -1.64], s: [0.42, 0.4, 0.35], r: [tilt + 0.9, 0, 0] },
-      { g: 'round', c: COL.trim, p: [0.1, 2.08, -1.94], s: 0.05 },
-      { g: 'round', c: COL.trim, p: [-0.1, 2.08, -1.94], s: 0.05 },
-      { g: 'smooth', c: '#f6efe2', p: [0, 2.42, -1.79], s: [0.07, 0.04, 0.2], r: [tilt + 0.2, 0, 0] }   // a white blaze
-    ], 'smooth'));
-    onBone('Head', bridle);
-    var bitAt = [new THREE.Object3D(), new THREE.Object3D()];
-    bitAt[0].position.set(-0.1, 2.08, -1.94); bitAt[1].position.set(0.1, 2.08, -1.94);
-    bitAt.forEach(function (o) { onBone('Head', o); });
-
-    return {
-      seat: seat, spread: 0.35, pommel: new THREE.Vector3(0, 2.2, -0.26),
-      bit: function (i, out) { return bitAt[i].getWorldPosition(out); },
-      update: function (dt, t, g) {
-        var a = g.a, want = a < 0.05 ? 'idle' : g.gallop ? 'gallop' : 'walk', sum = 0, k = Math.min(1, dt * 5);
-        Object.keys(weight).forEach(function (n) { weight[n] += ((n === want ? 1 : 0) - weight[n]) * k; sum += weight[n]; });
-        Object.keys(weight).forEach(function (n) { gaits[n].setEffectiveWeight(weight[n] / sum); });
-        // Matched to how fast the ground goes by, so the hooves don't slide.
-        gaits.walk.timeScale = g.dir * Math.min(2.4, Math.max(0.6, a * 0.9));
-        gaits.gallop.timeScale = g.dir * Math.max(0.9, a * 0.16);
-        mixer.update(dt);
-        body.rotation.x = Math.sin(t * 23) * 0.012 * g.spook;
-        return 0;
-      }
-    };
+    d.palette = { wood: '#b8702f', top: '#e6b877', dark: '#5a3018', gold: '#f2c94c', string: '#fff8e8' };
+    return d;
+  });
+  // A curved shield with a gold rim and a star, facing +z.
+  function shieldMesh() {
+    function outline(s) { var h = new THREE.Shape(); h.moveTo(0, 0.31 * s); h.lineTo(0.25 * s, 0.27 * s); h.bezierCurveTo(0.27 * s, 0, 0.18 * s, -0.22 * s, 0, -0.34 * s); h.bezierCurveTo(-0.18 * s, -0.22 * s, -0.27 * s, 0, -0.25 * s, 0.27 * s); h.lineTo(0, 0.31 * s); return h; }
+    function curved(g) { var P = g.attributes.position; for (var i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) - P.getX(i) * P.getX(i) * 0.9); g.computeVertexNormals(); return g; }
+    var b = { bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 2, curveSegments: 14 };
+    return kit.mesh([{ g: curved(new THREE.ExtrudeGeometry(outline(1), Object.assign({ depth: 0.03 }, b))), c: COL.trim }, { g: curved(new THREE.ExtrudeGeometry(outline(0.88), Object.assign({ depth: 0.03 }, b))), c: COL.tabard, p: [0, 0, 0.014] },
+      { g: star(5, 0.12, 0.054, 0.012), c: COL.trim, p: [0, 0.02, 0.052] }], 'smooth');
   }
-
-  // Shiny steel and gold for the armour; everything else (cloth, leather, skin) stays soft.
-  var SHINY = {};
-  [COL.armour, COL.armourDark, COL.trim].forEach(function (c) { SHINY[c] = true; });
-  function armoured(group, parts) {
-    var metal = parts.filter(function (p) { return SHINY[p.c]; }), soft = parts.filter(function (p) { return !SHINY[p.c]; });
-    if (soft.length) group.add(kit.mesh(soft, 'smooth'));
-    if (metal.length) group.add(kit.mesh(metal, 'metal'));
+  // A leather strap through a few points, redrawn as they move.
+  function strap(radius, n) {
+    var P = new Float32Array((n + 1) * 5 * 3), N = new Float32Array((n + 1) * 5 * 3), I = [], g = new THREE.BufferGeometry();
+    for (var i = 0; i < n; i++) for (var s = 0; s < 4; s++) { var a = i * 5 + s; I.push(a, a + 1, a + 5, a + 1, a + 6, a + 5); }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3).setUsage(THREE.DynamicDrawUsage)); g.setIndex(I);
+    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: COL.rein, roughness: 0.6 })), at = V(), next = V(), dir = V(), u = V(), w = V(), up = V(0, 1, 0);
+    m.frustumCulled = false; m.castShadow = true;
+    function point(a, b, sag, k, out) { out.lerpVectors(a, b, k); out.y -= sag * 4 * k * (1 - k); return out; }
+    m.set = function (a, b, sag) {
+      for (var i = 0; i <= n; i++) {
+        point(a, b, sag, i / n, at); point(a, b, sag, (i + 0.5) / n, next);
+        dir.copy(next).sub(at).normalize(); u.crossVectors(dir, up).normalize(); w.crossVectors(u, dir);
+        for (var s = 0; s <= 4; s++) {
+          var c = Math.cos(s * Math.PI / 2), q = Math.sin(s * Math.PI / 2), v = (i * 5 + s) * 3;
+          for (var x = 0; x < 3; x++) { var e = 'xyz'[x], nn = u[e] * c + w[e] * q; N[v + x] = nn; P[v + x] = at[e] + u[e] * c * radius * 0.6 + w[e] * q * radius; }
+        }
+      }
+      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+    };
+    return m;
   }
 
   // Faces -z. The group's origin is on the ground under the horse's middle.
@@ -274,115 +135,46 @@
     body.position.set(0, 0, -0.66);
     rearPivot.add(body);
 
-    var asset = K.horseAsset ? K.horseAsset() : null;
-    var horse = asset ? premadeHorse(body, asset) : codeHorse(body);
+    var horse = K.buildHorse();
+    horse.group.rotation.y = Math.PI;       // puppets face +z; the knight rides toward -z
+    body.add(horse.group);
 
     // ---------- knight ----------
-    var knight = new THREE.Group();
+    var knight = new THREE.Group(), SPREAD = horse.spread, BIG = 1.08, g = K.puppet(K.knightDesign()), b = g.bone, HIP = K.people.BODY.hip;
     horse.seat.add(knight);
-    var SPREAD = horse.spread;            // how far out the knees go, to hug this horse's sides
-    armoured(knight, [
-      seg(COL.tabard, [0, 0.0, 0], [0, 0.66, 0], 0.3),                                  // tabard
-      { g: 'smooth', c: COL.tabard, p: [0, 0.02, 0], s: [0.6, 0.22, 0.5] },
-      { g: 'disc', c: COL.trim, p: [0, 0.4, -0.25], s: [0.24, 0.24, 0.24], r: [Math.PI / 2, 0, 0] },
-      { g: 'box', c: COL.leatherDark, p: [0, 0.14, 0], s: [0.56, 0.08, 0.46] },          // belt
-      { g: 'smooth', c: COL.armour, p: [0, 0.7, 0], s: [0.5, 0.18, 0.4] },               // collar
-      { g: 'smooth', c: COL.armour, p: [0.31, 0.66, 0], s: [0.26, 0.2, 0.28] },          // pauldrons
-      { g: 'smooth', c: COL.armour, p: [-0.31, 0.66, 0], s: [0.26, 0.2, 0.28] },
-      // Legs astride the horse: thigh forward and out, shin down, boot in the stirrup.
-    ].concat([1, -1].reduce(function (all, sx) {
-      var kx = sx * SPREAD, bx = sx * (SPREAD + 0.04);
-      return all.concat([
-        seg(COL.armour, [sx * 0.17, 0.02, -0.02], [kx, -0.16, -0.3], 0.12, 'cyl'),
-        seg(COL.armour, [kx, -0.16, -0.3], [bx - sx * 0.01, -0.62, -0.18], 0.1, 'cyl'),
-        { g: 'smooth', c: COL.armourDark, p: [kx, -0.16, -0.3], s: 0.17 },
-        { g: 'smooth', c: COL.boot, p: [bx, -0.66, -0.25], s: [0.15, 0.13, 0.3] },
-        { g: 'torus', c: COL.armourDark, p: [bx, -0.72, -0.22], s: [0.2, 0.2, 0.3], r: [0, Math.PI / 2, 0] },
-        seg(COL.leatherDark, [sx * (SPREAD - 0.05), -0.04, 0.0], [bx, -0.68, -0.2], 0.02, 'cyl')    // stirrup straps
-      ]);
-    }, [])));
-
-    // Head: an open-faced helmet with a friendly face and a plume.
-    var helm = new THREE.Group();
-    helm.position.set(0, 1.02, 0);
-    armoured(helm, [
-      { g: 'smooth', c: COL.armour, p: [0, -0.18, 0], s: [0.22, 0.2, 0.22] },             // neck
-      { g: 'smooth', c: COL.armour, p: [0, 0.05, 0.03], s: [0.56, 0.58, 0.56] },
-      { g: 'smooth', c: COL.skin, p: [0, 0.0, -0.13], s: [0.36, 0.38, 0.3] },
-      { g: 'smooth', c: COL.eye, p: [0.08, 0.04, -0.28], s: [0.05, 0.07, 0.04] },
-      { g: 'smooth', c: COL.eye, p: [-0.08, 0.04, -0.28], s: [0.05, 0.07, 0.04] },
-      { g: 'smooth', c: COL.cheek, p: [0.13, -0.06, -0.25], s: [0.07, 0.04, 0.03] },
-      { g: 'smooth', c: COL.cheek, p: [-0.13, -0.06, -0.25], s: [0.07, 0.04, 0.03] },
-      { g: 'torus', c: COL.eye, p: [0, -0.08, -0.28], s: [0.07, 0.05, 0.06], r: [0, 0, Math.PI] },   // smile
-      { g: 'box', c: COL.armourDark, p: [0, 0.2, -0.24], s: [0.5, 0.06, 0.1] },
-      { g: 'cyl', c: COL.trim, p: [0, 0.34, 0.02], s: [0.06, 0.12, 0.06] },
-      { g: 'smooth', c: COL.plume, p: [0, 0.46, 0.08], s: [0.2, 0.22, 0.34], r: [0.4, 0, 0] },
-      { g: 'smooth', c: COL.plume, p: [0, 0.44, 0.3], s: [0.16, 0.18, 0.36], r: [0.8, 0, 0] }
-    ]);
-    knight.add(helm);
-
-    // Arms hang from the shoulders and reach forward to the reins.
-    function arm(side) {
-      var g = new THREE.Group();
-      g.position.set(side * 0.33, 0.62, 0);
-      armoured(g, [
-        seg(COL.armour, [0, 0, 0], [side * 0.06, -0.3, -0.16], 0.1),
-        { g: 'smooth', c: COL.armourDark, p: [side * 0.06, -0.3, -0.16], s: 0.15 },
-        seg(COL.armour, [side * 0.06, -0.3, -0.16], [side * -0.08, -0.4, -0.46], 0.085, 'cyl'),
-        { g: 'smooth', c: COL.armourDark, p: [side * -0.09, -0.4, -0.49], s: [0.15, 0.14, 0.17] }
-      ]);
-      knight.add(g);
-      return g;
-    }
-    var armL = arm(-1), armR = arm(1);
-    // The shield rides on the left arm, facing out.
-    armoured(armL, [
-      { g: 'smooth', c: COL.trim, p: [-0.12, -0.3, -0.12], s: [0.08, 0.66, 0.56] },
-      { g: 'smooth', c: COL.tabard, p: [-0.15, -0.3, -0.12], s: [0.06, 0.6, 0.5] },
-      { g: 'smooth', c: COL.trim, p: [-0.185, -0.28, -0.12], s: [0.02, 0.2, 0.2] }
-    ]);
-    var handL = new THREE.Vector3(0.09, -0.4, -0.5), handR = new THREE.Vector3(-0.09, -0.4, -0.5);
-
-    // The lute: on the knight's back while riding, in front while playing.
-    var lute = new THREE.Group();
-    lute.add(kit.mesh([
-      { g: 'smooth', c: COL.lute, p: [0, 0, 0], s: [0.42, 0.52, 0.16] },
-      { g: 'disc', c: COL.luteDark, p: [0, 0.02, -0.08], s: [0.13, 0.13, 0.13], r: [Math.PI / 2, 0, 0] },
-      { g: 'box', c: COL.luteDark, p: [0, 0.48, 0], s: [0.07, 0.5, 0.05] },
-      { g: 'box', c: COL.luteDark, p: [0, 0.75, 0.02], s: [0.1, 0.12, 0.07], r: [0.4, 0, 0] }
-    ], 'smooth'));
-    knight.add(lute);
+    knight.add(g.group);
+    g.group.scale.setScalar(BIG);
+    g.group.position.y = -HIP * BIG + 0.13;
+    // The lute and the shield hang either side of the saddle.
+    var lute = K.puppet(luteDesign()).group, shield = shieldMesh();
+    g.group.add(lute);
+    shield.position.set(SPREAD + 0.14, -0.14, -0.56); shield.rotation.set(0, Math.PI / 2, 0.12, 'YXZ');
+    knight.add(shield);
+    knight.add(kit.mesh([1, -1].map(function (sx) { return { g: 'torus', c: COL.armourDark, p: [sx * (SPREAD + 0.07), -0.66, 0.12], s: [0.2, 0.2, 0.3], r: [0, Math.PI / 2, 0] }; }), 'metal'));
+    knight.add(kit.mesh([1, -1].map(function (sx) { return seg(COL.leatherDark, [sx * (SPREAD - 0.06), -0.04, 0], [sx * (SPREAD + 0.07), -0.58, 0.12], 0.018, 'cyl'); }), 'smooth'));
+    var stow = { p: V((SPREAD + 0.08) / -BIG, HIP - 0.18, -0.5), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, -Math.PI / 2, -0.5, 'YXZ')) };
+    var play = { p: V(-0.07, 1.17, 0.3), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0.1, -1.1)) };
 
     // Reins from the bit to the knight's hands (or draped on the saddle while the lute plays).
-    var reinPos = new Float32Array(12);
-    var reinGeo = new THREE.BufferGeometry();
-    reinGeo.setAttribute('position', new THREE.BufferAttribute(reinPos, 3));
-    var reins = new THREE.LineSegments(reinGeo, new THREE.LineBasicMaterial({ color: COL.rein }));
-    reins.frustumCulled = false;
-    body.add(reins);
-    var pommel = horse.pommel;
-    var va = new THREE.Vector3(), vb = new THREE.Vector3();
+    var reins = [strap(0.016, 12), strap(0.016, 12)], pommel = horse.pommel, va = V(), vb = V();
+    reins.forEach(function (r) { body.add(r); });
     function updateReins() {
       root.updateMatrixWorld(true);
-      [[0, armL, handL], [1, armR, handR]].forEach(function (r, i) {
-        body.worldToLocal(horse.bit(r[0], va));
-        body.worldToLocal(r[1].localToWorld(vb.copy(r[2])));
+      reins.forEach(function (r, i) {
+        var side = i ? 'L' : 'R';
+        body.worldToLocal(horse.bit(i, va));
+        body.worldToLocal(g.group.localToWorld(g.pointOn('hand' + side, K.knightDesign().hands[side].palm, vb)));
         vb.lerp(pommel, playing);
-        reinPos.set([va.x, va.y, va.z, vb.x, vb.y, vb.z], i * 6);
+        r.set(va, vb, 0.09 + 0.05 * playing);
       });
-      reinGeo.attributes.position.needsUpdate = true;
     }
 
-    var gaitPhase = 0, playing = 0, spook = 0, wasBack = false, rear = 0;
-    var tmpBack = new THREE.Vector3(0.05, 0.6, 0.32), tmpFront = new THREE.Vector3(0.1, 0.36, -0.42);
+    var playing = 0, spook = 0, wasBack = false, rear = 0;
+    var waving = 0, to = V(), pole = V(), aim = { dir: V(), up: V() }, hand = { L: null, R: null };
 
-    // s: { speed (road units/s; negative = backing up), lute (playing), nervous (0..1) }
+    // s: { speed (metres a second; negative = backing up), lute (playing), nervous (0..1), wave (goodbye!) }
     function update(dt, t, s) {
       var sp = s.speed || 0, a = Math.abs(sp), dir = sp < 0 ? -1 : 1;
-      var gallop = a > 5;
-      gaitPhase += dt * dir * (a < 0.05 ? 0 : (gallop ? 1.9 : 1.1 + a * 0.25));
-      var amp = Math.min(gallop ? 0.52 : 0.45, a * (gallop ? 0.07 : 0.14));
-      var ph = gaitPhase * Math.PI * 2;
 
       // A spooked horse rears up for a moment when it starts backing away.
       var backing = sp < -0.3;
@@ -393,24 +185,63 @@
       rearPivot.rotation.x = rearUp;
       spook += ((s.nervous || 0) - spook) * Math.min(1, dt * 3);
 
-      var bob = horse.update(dt, t, { a: a, dir: dir, gallop: gallop, ph: ph, amp: amp, rearUp: rearUp, spook: spook });
-      knight.rotation.x = -body.rotation.x * 0.6 - rearUp * 0.55;
-      knight.position.y = -bob * 0.25;
+      var ride = horse.update(dt, t, { speed: sp, rear: rearUp, spook: spook }), gal = ride.gallop, ph = ride.phase;
+      knight.rotation.x = rearUp * 0.55;                 // sits up straight whatever the horse does
 
-      // Lute: swing it round to the front and strum.
       playing += ((s.lute ? 1 : 0) - playing) * Math.min(1, dt * 4);
-      lute.position.lerpVectors(tmpBack, tmpFront, playing);
-      lute.rotation.set(0.2 - 0.1 * playing, Math.PI * (1 - playing), (1 - playing) * 0.5 - playing * 0.9);
-      armR.rotation.x = playing * (-0.25 + Math.sin(t * 9) * 0.2) + (gallop ? Math.sin(ph) * 0.06 : 0);
-      armR.rotation.z = playing * 0.35;
-      armL.rotation.x = playing * -0.1 + (gallop ? Math.sin(ph) * 0.06 : 0);
-      armL.rotation.y = playing * -0.35;
-      helm.rotation.z = playing * Math.sin(t * 3) * 0.12;
-      helm.rotation.y = Math.sin(t * 0.5) * 0.1 * (1 - playing);
+      waving += ((s.wave ? 1 : 0) - waving) * Math.min(1, dt * 5);
+      var fast = Math.min(1, a / 9), beat = kit.lerp(Math.sin(ph * 2) * ride.go, Math.sin(ph), gal), strum = t * 8.5, sway = Math.sin(t * 2.1) * playing;
+
+      g.begin();
+      // Rising and falling with the horse, a little late.
+      b.hips.position.y += 0.03 * ride.go + 0.03 * Math.sin(ph - 1.6) * gal + 0.02 * Math.sin(ph * 2 - 0.4) * ride.go * (1 - gal);
+      b.spine.rotation.set(0.03 + fast * 0.16 + beat * 0.04 - spook * 0.08 + playing * 0.04, sway * 0.08, sway * 0.05);
+      b.chest.rotation.set(beat * -0.02, waving * 0.2, 0);
+      b.chest.scale.setScalar(1 + Math.sin(t * 2) * 0.01);
+      b.head.rotation.set(-fast * 0.14 - beat * 0.03 + playing * 0.12, Math.sin(t * 0.5) * 0.18 * (1 - playing) * (1 - fast * 0.5) + waving * 0.3, sway * 0.14);
+      // The cape and plume stream out behind.
+      var wind = fast * (dir > 0 ? 1 : -0.1);
+      b.cape1.rotation.x = wind * 0.55 + Math.sin(t * 5.2) * 0.05 * (0.3 + fast); b.cape2.rotation.x = wind * 0.35 + Math.sin(t * 5.2 - 1.2) * 0.13 * (0.25 + fast); b.cape3.rotation.x = wind * 0.1 + Math.sin(t * 5.2 - 2.4) * 0.22 * (0.2 + fast);
+      b.cape2.rotation.y = Math.sin(t * 3.1) * 0.1 * (0.3 + fast);
+      b.plume2.rotation.x = wind * -0.25 + Math.sin(t * 6) * 0.06 * fast;
+
+      lute.position.lerpVectors(stow.p, play.p, playing);
+      lute.position.z += Math.sin(playing * Math.PI) * 0.25; lute.position.y += Math.sin(playing * Math.PI) * 0.15 + sway * 0.01;
+      lute.quaternion.slerpQuaternions(stow.q, play.q, kit.ease(playing));
+      lute.updateMatrix();
+
+      [-1, 1].forEach(function (sx) {
+        var tg = sx < 0 ? 'L' : 'R';
+        // Boots in the stirrups, heels down.
+        to.set(sx * (SPREAD + 0.06) / BIG, HIP - 0.1 / BIG - 0.56, 0.1); pole.set(sx * 0.8, 0.35, 1); aim.dir.set(sx * 0.18, 0.1, 1); aim.up.set(0, 1, -0.1);
+        g.reach('leg' + tg, to, pole, aim);
+        // Hands on the reins…
+        to.set(sx * 0.11, HIP + 0.27 + beat * 0.02, 0.4 + Math.cos(ph) * 0.05 * gal); aim.dir.set(-sx * 0.25, -0.1, 1); aim.up.set(-sx * 0.9, 0.5, 0);
+        var curl = 0.85;
+        if (playing > 0.01) {                            // …or on the lute: one strums, the other works its way along the neck
+          if (sx < 0) vb.set(0.02 + Math.sin(strum) * 0.055, 0.03, 0.11); else vb.set(0.05, 0.47 + Math.round(Math.sin(t * 1.3) * 1.6) * 0.045, 0.0);
+          vb.applyMatrix4(lute.matrix);
+          if (sx < 0) vb.x -= 0.1; else vb.y -= 0.075;
+          to.lerp(vb, playing);
+          if (sx < 0) { aim.dir.lerp(va.set(1, 0.05, -0.25), playing); aim.up.lerp(va.set(0.2, 0.3, 1), playing); } else { aim.dir.lerp(va.set(0.1, 1, 0.25), playing); aim.up.lerp(va.set(0.5, 0, 1), playing); }
+          curl = kit.lerp(curl, sx < 0 ? 0.35 + 0.15 * Math.sin(strum) : 0.65 + 0.2 * Math.sin(t * 5), playing);
+        }
+        if (waving > 0.01 && sx < 0) {
+          to.lerp(vb.set(-0.42 + Math.sin(t * 7) * 0.07, 1.86, 0.14), waving); aim.dir.lerp(va.set(Math.sin(t * 7) * 0.45, 1, 0.1), waving); aim.up.lerp(va.set(0.5, 0, 1), waving);
+          curl = kit.lerp(curl, 0.02, waving);
+        }
+        var h = hand[tg] || (hand[tg] = to.clone());
+        if (dt > 0) h.lerp(to, 1 - Math.exp(-22 * dt)); else h.copy(to);
+        g.reach('arm' + tg, h, pole.set(sx, -0.7, -0.5), aim);
+        g.grip(tg, curl);
+      });
+      var scared = Math.max(spook, rear);
+      g.face(dt, { open: playing > 0.5 ? 0.35 : 1 + scared * 0.12, low: playing > 0.5 ? 0.7 : 0.3 - scared * 0.3, tilt: -0.05 - scared * 0.45, brow: 0.3 + scared * 0.7, browTilt: -0.15 - scared * 0.7, mouth: waving > 0.5 ? 0.6 : scared * 0.4, smile: 0.9 - scared * 1.3, wide: 1 - scared * 0.3, lookX: 0, lookY: -playing * 0.3 });
+      g.swing(dt);
       updateReins();
     }
     update(0, 0, { speed: 0 });
 
-    return { group: root, update: update, height: 3.4 };
+    return { group: root, update: update, height: 3.4, puppet: g };
   };
 })(globalThis.QQ = globalThis.QQ || {});

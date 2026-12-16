@@ -91,6 +91,7 @@
     // Never drift back past the enemy being faced, or one already won over.
     floor: function (quest) { return K.floorFor(quest.progress); },
     encounter: function (quest) {
+      if (K.getReady) K.getReady(quest);          // whoever's coming up next gets made ahead of time
       if (quest.arrived || quest.complete) return null;
       var e = K.encounterAt(quest.progress);
       if (!e) return null;

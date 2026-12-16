@@ -5,11 +5,11 @@
 // Everything here is shared between clones and is never disposed.
 (function (QQ) {
   var K = QQ.knight = QQ.knight || {};
-  var PACKS = ['nature', 'village', 'props', 'horse'];
+  var PACKS = ['nature', 'village', 'props'];
   var pending = {};
   QQ.knightAssets = { add: function (pack, b64) { pending[pack] = b64; } };
 
-  var templates = {}, horse = null, loading = null, abandoned = false;
+  var templates = {}, loading = null, abandoned = false;
 
   function inject(src) {
     return new Promise(function (resolve, reject) {
@@ -58,7 +58,6 @@
   }
   function take(pack, gltf) {
     markShared(gltf.scene);
-    if (pack === 'horse') { horse = gltf; return; }
     gltf.scene.children.slice().forEach(function (node) { templates[node.name] = node; });
   }
 
@@ -83,7 +82,7 @@
           }));
         })
         .then(function () { if (!abandoned) K.assets.ready = true; },
-          function (e) { templates = {}; horse = null; throw e; });    // all or nothing: code-built scenery instead
+          function (e) { templates = {}; throw e; });    // all or nothing: code-built scenery instead
       return loading;
     },
     // Stop waiting: whatever arrives later is ignored, so the scenery never changes mid-lesson.
@@ -207,11 +206,5 @@
     var m = K.model(name);
     if (m) m.traverse(function (o) { if (o.isMesh) o.material = swap(o.material); });
     return m;
-  };
-
-  // The animated horse: its own skeleton per copy.
-  K.horseAsset = function () {
-    if (!horse) return null;
-    return { scene: THREE_ADDONS.SkeletonUtils.clone(horse.scene), animations: horse.animations };
   };
 })(globalThis.QQ = globalThis.QQ || {});

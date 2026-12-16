@@ -9,9 +9,13 @@ function clearInterval() {}
 var performance = { now: function () { return 0; } };
 function Node(tag) {
   this.tagName = (tag || '').toUpperCase(); this.children = []; this.parentNode = null;
-  this.style = {}; this.attrs = {}; this.listeners = {}; this._text = ''; this.className = '';
-  this.classList = { _s: {}, add: function (c) { this._s[c] = 1; }, remove: function (c) { delete this._s[c]; },
-    toggle: function (c, on) { if (on === undefined) on = !this._s[c]; if (on) this._s[c] = 1; else delete this._s[c]; }, contains: function (c) { return !!this._s[c]; } };
+  this.style = { setProperty: function (k, v) { this[k] = v; } }; this.attrs = {}; this.listeners = {}; this._text = ''; this.className = '';
+  var self = this;       // as on a real page, setting className replaces whatever classList had
+  function list() { return self.className.split(/\s+/).filter(Boolean); }
+  this.classList = { add: function (c) { if (!this.contains(c)) self.className = list().concat(c).join(' '); },
+    remove: function (c) { self.className = list().filter(function (x) { return x !== c; }).join(' '); },
+    toggle: function (c, on) { if (on === undefined) on = !this.contains(c); if (on) this.add(c); else this.remove(c); },
+    contains: function (c) { return list().indexOf(c) >= 0; } };
 }
 Node.prototype = {
   appendChild: function (c) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = this; this.children.push(c); return c; },

@@ -1,4 +1,5 @@
-// Castles, built from the stop's `castle` recipe. Gate and drawbridge face +z.
+// Castles, built from the stop's `castle` recipe. The front gate and its drawbridge face +z; the
+// knight leaves by the back gate, which faces -z (its bridge is always down).
 (function (QQ) {
   var K = QQ.knight = QQ.knight || {};
   var kit = K.kit;
@@ -92,7 +93,8 @@
   K.castleParts = { ready: kitReady, surface: surface, piece: piece, glass: glass, texturedMesh: texturedMesh, mix: mix,
     roofTint: roofTint, addTowerRoof: addTowerRoof, addWindow: addWindow, addLantern: addLantern, addBanner: addBanner };
 
-  // stop: a K.STOPS entry. Returns { group, setBridge(0..1), update(t), front, radius }.
+  // stop: a K.STOPS entry. Returns { group, setBridge(0..1), update(t), front, radius, deck(d),
+  // back: { x, front } (where the back gate is, and how far behind the middle its threshold is) }.
   K.buildCastle = function (stop) {
     var c = stop.castle, r = QQ.rng.create(QQ.rng.hash('castle:' + stop.id));
     var group = new THREE.Group();
@@ -139,12 +141,25 @@
       flags.push([x, h + 0.5 + roofH, z]);
     }
     var flags = [], lanterns = [];
+    var backX = topsy ? -4.4 : -5.6, backZ = topsy ? -9 : -W;      // the back gate: beside the keep, not behind it
+    // The stonework of the back gate: a gap in the wall with a lintel and two squat posts.
+    function backGate(h, col, postCol) {
+      var bx0 = GATE_W / 2 + 0.9;
+      stone.push({ g: 'box', c: col, p: [backX, (GATE_H + h + 1.2) / 2, backZ], s: [bx0 * 2, h + 1.2 - GATE_H, 1.6] });
+      merlons(backX - bx0, backZ, backX + bx0, backZ, h + 1.2);
+      [-1, 1].forEach(function (sx) {
+        stone.push({ g: 'box', c: postCol, p: [backX + sx * (GATE_W / 2 + 0.6), (h + 1.2) / 2, backZ - 0.1], s: [1.2, h + 1.2, 2.0] });
+      });
+      return bx0;
+    }
 
     if (!topsy) {
       // Curtain walls with a gap for the gate at the front.
       var gx = GATE_W / 2 + 0.9;
       wall(-W, W, -gx, W, WALL_H); wall(gx, W, W, W, WALL_H);
-      wall(-W, -W, W, -W, WALL_H); wall(-W, -W, -W, W, WALL_H); wall(W, -W, W, W, WALL_H);
+      var bg = backGate(WALL_H, c.stone, dark);
+      wall(-W, -W, backX - bg, -W, WALL_H); wall(backX + bg, -W, W, -W, WALL_H);
+      wall(-W, -W, -W, W, WALL_H); wall(W, -W, W, W, WALL_H);
       stone.push({ g: 'box', c: c.stone, p: [0, (GATE_H + WALL_H + 1.5) / 2, W], s: [gx * 2, WALL_H + 1.5 - GATE_H, 1.6] });
       merlons(-gx, W, gx, W, WALL_H + 1.5);
       // Gatehouse towers.
@@ -184,7 +199,9 @@
       }
       var gx2 = GATE_W / 2 + 0.9;
       wall(-8, W - 3, -gx2, W, 4); wall(gx2, W, 8, W - 3, 4);
-      wall(-8, W - 3, -8, -9, 4); wall(8, W - 3, 8, -9, 4); wall(-8, -9, 8, -9, 4);
+      wall(-8, W - 3, -8, -9, 4); wall(8, W - 3, 8, -9, 4);
+      var bg2 = backGate(4.6, '#ffb3e0', '#ffd1f0');
+      wall(backX + bg2, -9, 8, -9, 4);
       stone.push({ g: 'box', c: '#ffb3e0', p: [0, (GATE_H + 6.2) / 2, W], s: [gx2 * 2, 6.2 - GATE_H, 1.6] });
       [-1, 1].forEach(function (sx) {
         stone.push({ g: 'cyl', c: '#ffd1f0', p: [sx * (gx2 + 0.5), 3.4, W + 0.2], s: [2, 6.8, 2] });
@@ -221,6 +238,15 @@
       arch.scale.set((GATE_W + 1.0) / arch.userData.size.x, (GATE_H + 0.8) / arch.userData.size.y, 2.4);
       arch.position.set(0, 0, W + 0.85);
       group.add(arch);
+      var arch2 = piece('DoorFrame_Round_Brick', rock, 'base');
+      arch2.scale.copy(arch.scale);
+      arch2.rotation.y = Math.PI;
+      arch2.position.set(backX, 0, backZ - 0.85);
+      group.add(arch2);
+      [-1, 1].forEach(function (sx) {
+        if (!topsy) addBanner(group, backX + sx * (GATE_W / 2 + 0.6), WALL_H + 0.9, backZ - 1.14, Math.PI, c.flag, 0.85, sx > 0);
+        if (glow) lanterns.push(addLantern(group, backX + sx * (GATE_W / 2 + 0.6), 3.4, backZ - 1.1, Math.PI));
+      });
       var hang = topsy ? [] : [[-3.0, keepH - 0.7, 2.06, 1.5], [3.0, keepH - 0.7, 2.06, 1.5]];
       if (!topsy) [-1, 1].forEach(function (sx) { hang.push([sx * (GATE_W / 2 + 1.5), WALL_H + 1.7, W + 1.33, 1.05]); });
       hang.forEach(function (h, i) { addBanner(group, h[0], h[1], h[2], 0, c.flag, h[3], i % 2); });
@@ -239,66 +265,88 @@
       }
     }
 
-    // The dark passage through the gate.
-    var passage = new THREE.Mesh(kit.geo('box'), new THREE.MeshBasicMaterial({ color: 0x120e0b }));
-    passage.scale.set(GATE_W - 0.1, GATE_H + 0.3, 3.0);           // behind the raised drawbridge, up into the arch
-    passage.position.set(0, (GATE_H + 0.3) / 2, W - 0.9);
-    group.add(passage);
+    // The dark passages through the gates.
+    var dim = new THREE.MeshBasicMaterial({ color: 0x120e0b });
+    [[0, W - 0.9], [backX, backZ + 0.9]].forEach(function (at) {
+      var passage = new THREE.Mesh(kit.geo('box'), dim);
+      passage.scale.set(GATE_W - 0.1, GATE_H + 0.3, 3.0);           // behind the raised drawbridge, up into the arch
+      passage.position.set(at[0], (GATE_H + 0.3) / 2, at[1]);
+      group.add(passage);
+    });
 
     // Water: a moat round the walls, or a whole lake with a wooden causeway.
-    var water = new THREE.MeshStandardMaterial({ color: stop.night ? 0x3a4a8a : 0x4f9fd6, roughness: 0.12, metalness: 0 });
+    var water = K.build.waterMat(stop.night ? '#33448a' : '#3f93cc', { height: 0.3, scale: c.shape === 'lake' ? 0.5 : 0.8 });
+    water.polygonOffset = true; water.polygonOffsetFactor = -1; water.polygonOffsetUnits = -8;      // never flickers against the ground, however far off
     var moatIn = W + 1.2, moatOut = W + 4.6;
     if (c.shape === 'lake') {
-      var lake = new THREE.Mesh(new THREE.CircleGeometry(70, 40), water);
-      lake.rotation.x = -Math.PI / 2; lake.position.y = 0.04;
+      var lake = new THREE.Mesh(new THREE.CircleGeometry(70, 64).rotateX(-Math.PI / 2), water);
+      lake.position.y = 0.04;
       group.add(lake);
-      var island = new THREE.Mesh(new THREE.CircleGeometry(W + 1.1, 28), new THREE.MeshLambertMaterial({ color: stop.land.ground2 }));
+      var island = new THREE.Mesh(new THREE.CircleGeometry(W + 1.1, 28), new THREE.MeshLambertMaterial({ color: stop.land.ground2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -16 }));
       island.rotation.x = -Math.PI / 2; island.position.y = 0.08;
       group.add(island);
-      group.add(kit.mesh([{ g: 'box', c: '#a77b4f', p: [0, 0.12, W + 37], s: [GATE_W, 0.25, 64] },
-        { g: 'box', c: '#7a5634', p: [GATE_W / 2 + 0.15, 0.45, W + 37], s: [0.2, 0.6, 64] },
-        { g: 'box', c: '#7a5634', p: [-GATE_W / 2 - 0.15, 0.45, W + 37], s: [0.2, 0.6, 64] }]));
+      // Causeways to both gates: planks on posts, with a rail each side.
+      var way = [];
+      [[0, 1], [backX, -1]].forEach(function (w) {
+        var x = w[0], d = w[1];
+        way.push({ g: 'box', c: '#8a6238', p: [x, 0.1, d * (W + 37)], s: [GATE_W - 0.3, 0.16, 64] });
+        for (var pz = 0; pz < 64; pz += 1) way.push({ g: 'box', c: ['#a77b4f', '#9c7147', '#b08558'][Math.floor(pz * 2.6) % 3],
+          p: [x, 0.2, d * (W + 5.5 + pz)], s: [GATE_W + 0.2, 0.09, 0.92] });
+        [-1, 1].forEach(function (sx) {
+          for (var q = 0; q <= 16; q++) way.push({ g: 'cyl6', c: '#6e4d2e', p: [x + sx * (GATE_W / 2 + 0.2), 0.5, d * (W + 5.2 + q * 4)], s: [0.22, 1.5, 0.22] });
+          way.push({ g: 'box', c: '#7a5634', p: [x + sx * (GATE_W / 2 + 0.2), 1.0, d * (W + 37)], s: [0.1, 0.14, 64] });
+        });
+      });
+      group.add(kit.mesh(way));
     } else {
-      var moat = new THREE.Mesh(new THREE.RingGeometry(moatIn, moatOut, 4, 1, Math.PI / 4), water);
-      moat.rotation.x = -Math.PI / 2; moat.position.y = 0.05;
-      moat.scale.set(Math.SQRT2, Math.SQRT2, 1);
+      var moat = new THREE.Mesh(new THREE.RingGeometry(moatIn * Math.SQRT2, moatOut * Math.SQRT2, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), water);
+      moat.position.y = 0.05;
       group.add(moat);
     }
 
     // Drawbridge: hinged at the foot of the gate, swinging down over the moat.
+    var bridgeParts = [];
+    for (var pl = 0; pl < 6; pl++) bridgeParts.push({ g: 'box', c: ['#9a6b40', '#8f6238', '#a67648'][pl % 3],
+      p: [(pl - 2.5) * (GATE_W - 0.2) / 6, 0, 2.6], s: [(GATE_W - 0.2) / 6 - 0.03, 0.26, 5.2] });       // planks lengthways…
+    [0.8, 2.6, 4.4].forEach(function (z) { bridgeParts.push({ g: 'box', c: '#4c4a50', p: [0, 0, z], s: [GATE_W - 0.12, 0.31, 0.2] }); });   // …in iron bands
     var bridge = new THREE.Group();
     bridge.position.set(0, 0.22, W + 0.8);
-    bridge.add(kit.mesh([
-      { g: 'box', c: '#9a6b40', p: [0, 0, 2.6], s: [GATE_W - 0.2, 0.3, 5.2] },
-      { g: 'box', c: '#6e4a2a', p: [0, 0.17, 1.0], s: [GATE_W - 0.2, 0.06, 0.18] },
-      { g: 'box', c: '#6e4a2a', p: [0, 0.17, 2.6], s: [GATE_W - 0.2, 0.06, 0.18] },
-      { g: 'box', c: '#6e4a2a', p: [0, 0.17, 4.2], s: [GATE_W - 0.2, 0.06, 0.18] }
-    ]));
+    bridge.add(kit.mesh(bridgeParts));
     group.add(bridge);
+    var backBridge = kit.mesh(bridgeParts);
+    backBridge.position.set(backX, 0.22, backZ - 0.8);
+    backBridge.rotation.y = Math.PI;
+    group.add(backBridge);
     function setBridge(k) { bridge.rotation.x = -Math.PI / 2 * (1 - kit.ease(k)); }
     setBridge(0);
 
     // Flags that flutter.
     var flagMeshes = flags.map(function (f, i) {
-      var g = new THREE.Group();
+      var g = K.build.flagpole(c.flag, 2.3, 1.9, 1.05);
       g.position.set(f[0], f[1], f[2]);
-      g.add(kit.mesh([{ g: 'cyl6', c: '#5a4632', p: [0, 0.9, 0], s: [0.12, 1.8, 0.12] },
-        { g: 'box', c: c.flag, p: [0.75, 1.45, 0], s: [1.4, 0.8, 0.06] }]));
       g.userData.phase = i * 1.3;
       group.add(g);
       return g;
     });
 
-    return {
+    var made = {
       group: group,
       setBridge: setBridge,
       front: W + 0.8,               // z of the gate's threshold
       bridgeEnd: W + 6,             // z where the lowered drawbridge meets the road
       radius: c.shape === 'lake' ? 70 : W + 5,
+      back: { x: backX, front: -backZ + 0.8, deck: function (d) { return this.way(d + W + backZ); }, way: null },
+      // How high the way in is, d metres from the castle's middle (the causeway, then the bridge).
+      deck: function (d) {
+        var h = c.shape === 'lake' ? 0.245 * kit.ease((W + 70 - d) / 2) : 0;
+        return Math.max(h, 0.36 * kit.ease((W + 6.6 - d) / 1.2)) * kit.ease((d - W + 1) / 1.5);
+      },
       update: function (t) {
         flagMeshes.forEach(function (g) { g.rotation.y = Math.sin(t * 2.2 + g.userData.phase) * 0.35; });
       },
       dispose: function () { kit.dispose(group); }
     };
+    made.back.way = made.deck;
+    return made;
   };
 })(globalThis.QQ = globalThis.QQ || {});
